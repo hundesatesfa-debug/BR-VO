@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.ui.AiTutorUiState
+import com.example.ui.MAX_USER_MESSAGE_CHARS
 import com.example.ui.TutorChatMessage
 import com.example.ui.theme.LocalExamColors
 
@@ -239,7 +240,7 @@ fun AiTutorScreen(
                 ) {
                     OutlinedTextField(
                         value = inputText,
-                        onValueChange = { inputText = it },
+                        onValueChange = { inputText = it.take(MAX_USER_MESSAGE_CHARS) },
                         placeholder = { Text("Ask any question...") },
                         shape = RoundedCornerShape(22.dp),
                         maxLines = 4,

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -85,6 +86,7 @@ fun HomeScreen(
     onOpenPhysicsExams: () -> Unit,
     onOpenBiologyExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
+    onOpenAdmin: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val freeExam = uiState.examParts.firstOrNull { it.isFree }
@@ -129,6 +131,7 @@ fun HomeScreen(
                 HomeTopBar(
                     isUnlocked = uiState.isUnlocked,
                     isSignedIn = uiState.isSignedIn,
+                    isAdmin = uiState.isAdmin,
                     isDarkTheme = isDarkTheme,
                     displayName = uiState.displayStudentName,
                     subtitle = uiState.localProfile?.let { "${it.gradeLabel} • ${it.stream.label}" } ?: uiState.userEmail,
@@ -138,6 +141,7 @@ fun HomeScreen(
                     onOpenPhysicsExams = onOpenPhysicsExams,
                     onOpenBiologyExams = onOpenBiologyExams,
                     onOpenGeographyExams = onOpenGeographyExams,
+                    onOpenAdmin = onOpenAdmin,
                     onSignOut = onSignOut,
                 )
             }
@@ -370,6 +374,7 @@ fun HomeScreen(
 private fun HomeTopBar(
     isUnlocked: Boolean,
     isSignedIn: Boolean,
+    isAdmin: Boolean,
     isDarkTheme: Boolean,
     displayName: String?,
     subtitle: String?,
@@ -379,6 +384,7 @@ private fun HomeTopBar(
     onOpenPhysicsExams: () -> Unit,
     onOpenBiologyExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
+    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -499,6 +505,17 @@ private fun HomeTopBar(
                         onToggleTheme()
                     },
                 )
+                if (isAdmin) {
+                    DropdownMenuItem(
+                        text = { Text("Admin Dashboard") },
+                        leadingIcon = { Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenAdmin()
+                        },
+                        modifier = Modifier.testTag("menu_admin_dashboard"),
+                    )
+                }
                 if (isUnlocked) {
                     DropdownMenuItem(
                         text = { Text("Sign Out") },

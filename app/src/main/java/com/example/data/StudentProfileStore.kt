@@ -111,8 +111,12 @@ class StudentProfileStore(context: Context) {
     }
 
     fun saveAttemptAndProgress(result: LocalAttemptResult) {
+        val safeExamId = result.examId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64).ifBlank { "unknown_exam" }
         val safeTotal = result.scoredQuestions.coerceIn(1, 200)
         val safeScore = result.correctCount.coerceIn(0, safeTotal)
+        val remaining = (safeTotal - safeScore).coerceAtLeast(0)
+        val safeWrong = result.wrongCount.coerceIn(0, remaining)
+        val safeSkipped = result.skippedCount.coerceIn(0, (remaining - safeWrong).coerceAtLeast(0))
         val percent = ((safeScore.toDouble() / safeTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
 
         // Append attempt to front (max 50)
@@ -122,45 +126,49 @@ class StudentProfileStore(context: Context) {
             JSONArray()
         }
         val inferredSubjectId = when {
-            result.examId.startsWith("bio_") -> "biology"
-            result.examId.startsWith("geo_") -> "geography"
+            safeExamId.startsWith("bio_") -> "biology"
+            safeExamId.startsWith("geo_") -> "geography"
             else -> "physics"
         }
         val newAttempt = JSONObject().apply {
-            put("id", "local_${System.currentTimeMillis()}")
-            put("examId", result.examId)
-            put("examTitle", result.examTitle)
+            put("id", "local_${System.currentTimeMillis()}_${safeExamId}")
+            put("examId", safeExamId)
+            put("examTitle", result.examTitle.trim().take(120))
             put("subjectId", inferredSubjectId)
             put("score", safeScore)
             put("totalQuestions", safeTotal)
             put("correctCount", safeScore)
-            put("wrongCount", result.wrongCount.coerceAtLeast(0))
-            put("skippedCount", result.skippedCount.coerceAtLeast(0))
-            put("durationSeconds", result.durationSeconds.coerceAtLeast(0))
+            put("wrongCount", safeWrong)
+            put("skippedCount", safeSkipped)
+            put("durationSeconds", result.durationSeconds.coerceIn(0, 86400))
         }
         val nextArr = JSONArray().apply { put(newAttempt) }
         for (i in 0 until minOf(attemptsArr.length(), 49)) {
             nextArr.put(attemptsArr.getJSONObject(i))
         }
 
-        // Update progress map
+        // Update progress map monotonically
         val progObj = try {
-            JSONObject(prefs.getString(KEY_PROGRESS, "{}"))
+            JSONObject(prefs.getString(KEY_PROGRESS, "{}") ?: "{}")
         } catch (_: Exception) {
             JSONObject()
         }
-        val prev = progObj.optJSONObject(result.examId)
-        val prevBest = prev?.optInt("bestScore", 0) ?: 0
-        val prevBestPct = prev?.optInt("bestPercent", 0) ?: 0
-        val prevAttempts = prev?.optInt("attemptsCount", 0) ?: 0
+        val prev = progObj.optJSONObject(safeExamId)
+        val prevTotal = (prev?.optInt("totalQuestions", safeTotal) ?: safeTotal).coerceIn(1, 200)
+        val prevBest = (prev?.optInt("bestScore", 0) ?: 0).coerceIn(0, prevTotal)
+        val prevAttempts = (prev?.optInt("attemptsCount", 0) ?: 0).coerceIn(0, 9999)
+        val effectiveTotal = if (prev != null) prevTotal else safeTotal
+        val clampedLast = safeScore.coerceIn(0, effectiveTotal)
+        val newBest = maxOf(prevBest, clampedLast)
+        val newBestPct = ((newBest.toDouble() / effectiveTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
         progObj.put(
-            result.examId,
+            safeExamId,
             JSONObject().apply {
-                put("bestScore", maxOf(prevBest, safeScore).coerceAtMost(safeTotal))
-                put("totalQuestions", safeTotal)
-                put("bestPercent", maxOf(prevBestPct, percent).coerceIn(0, 100))
+                put("bestScore", newBest)
+                put("totalQuestions", effectiveTotal)
+                put("bestPercent", newBestPct)
                 put("attemptsCount", prevAttempts + 1)
-                put("lastScore", safeScore)
+                put("lastScore", clampedLast)
             },
         )
 
@@ -168,6 +176,80 @@ class StudentProfileStore(context: Context) {
             .putString(KEY_ATTEMPTS, nextArr.toString())
             .putString(KEY_PROGRESS, progObj.toString())
             .apply()
+    }
+
+    data class PendingSyncAttempt(
+        val id: String,
+        val result: LocalAttemptResult,
+    )
+
+    fun enqueuePendingSync(result: LocalAttemptResult): String {
+        val id = "pend_${System.currentTimeMillis()}_${result.examId.take(24)}"
+        val existing = loadPendingSync().toMutableList()
+        existing.add(PendingSyncAttempt(id = id, result = result))
+        val trimmed = if (existing.size > MAX_PENDING_SYNC) existing.takeLast(MAX_PENDING_SYNC) else existing
+        persistPendingSync(trimmed)
+        return id
+    }
+
+    fun loadPendingSync(): List<PendingSyncAttempt> {
+        val raw = prefs.getString(KEY_PENDING_SYNC, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optString("id")
+                    val examId = o.optString("examId")
+                    if (id.isNotBlank() && examId.isNotBlank()) {
+                        add(
+                            PendingSyncAttempt(
+                                id = id,
+                                result = LocalAttemptResult(
+                                    examId = examId,
+                                    examTitle = o.optString("examTitle", examId),
+                                    totalQuestions = o.optInt("totalQuestions", 1).coerceIn(1, 200),
+                                    scoredQuestions = o.optInt("scoredQuestions", 1).coerceIn(1, 200),
+                                    correctCount = o.optInt("correctCount", 0).coerceIn(0, 200),
+                                    wrongCount = o.optInt("wrongCount", 0).coerceIn(0, 200),
+                                    skippedCount = o.optInt("skippedCount", 0).coerceIn(0, 200),
+                                    durationSeconds = o.optInt("durationSeconds", 0).coerceIn(0, 86400),
+                                    selectedAnswers = emptyMap(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun removePendingSync(id: String) {
+        val remaining = loadPendingSync().filterNot { it.id == id }
+        persistPendingSync(remaining)
+    }
+
+    private fun persistPendingSync(items: List<PendingSyncAttempt>) {
+        val arr = JSONArray()
+        items.forEach { item ->
+            val r = item.result
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("examId", r.examId.take(64))
+                    put("examTitle", r.examTitle.take(120))
+                    put("totalQuestions", r.totalQuestions.coerceIn(1, 200))
+                    put("scoredQuestions", r.scoredQuestions.coerceIn(1, 200))
+                    put("correctCount", r.correctCount.coerceIn(0, 200))
+                    put("wrongCount", r.wrongCount.coerceIn(0, 200))
+                    put("skippedCount", r.skippedCount.coerceIn(0, 200))
+                    put("durationSeconds", r.durationSeconds.coerceIn(0, 86400))
+                },
+            )
+        }
+        prefs.edit().putString(KEY_PENDING_SYNC, arr.toString()).apply()
     }
 
     fun loadBookmarks(): List<BookmarkRecord> {
@@ -251,5 +333,7 @@ class StudentProfileStore(context: Context) {
         private const val KEY_ATTEMPTS = "local_attempts_json"
         private const val KEY_PROGRESS = "local_progress_json"
         private const val KEY_BOOKMARKS = "local_bookmarks_json"
+        private const val KEY_PENDING_SYNC = "pending_sync_attempts_json"
+        const val MAX_PENDING_SYNC = 25
     }
 }

@@ -181,24 +181,63 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
       },
       "required": ["userId", "fullName", "phoneNumber", "stream", "grade", "createdAt", "updatedAt"]
+    },
+    "CachedExplanation": {
+      "title": "CachedExplanation",
+      "description": "Shared AI explanation cached per exam question so it is generated once and reused for all students.",
+      "type": "object",
+      "properties": {
+        "cacheKey": { "type": "string", "description": "Unique key formatted as <examId>_q<questionNumber>." },
+        "examId": { "type": "string", "description": "Identifier of the exam part." },
+        "questionNumber": { "type": "integer", "description": "1-based question number." },
+        "subjectId": { "type": "string", "description": "Subject identifier (physics, biology, or geography)." },
+        "correctAnswer": { "type": "string", "description": "Official correct option label (A-H or -)." },
+        "explanation": { "type": "string", "description": "Cached AI Tutor explanation text." },
+        "model": { "type": "string", "description": "Model name that generated the explanation." },
+        "createdBy": { "type": "string", "description": "Firebase Auth UID of the first student who triggered caching." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["cacheKey", "examId", "questionNumber", "subjectId", "correctAnswer", "explanation", "model", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ExamAnswerKey": {
+      "title": "ExamAnswerKey",
+      "description": "Server-only official answer key map used by the Cloud Function grading backend.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "description": "Identifier of the exam part." },
+        "examTitle": { "type": "string", "description": "Display title of the exam part." },
+        "subjectId": { "type": "string", "description": "Subject identifier (physics, biology, or geography)." },
+        "totalQuestions": { "type": "integer", "description": "Total scored questions." },
+        "answers": { "type": "object", "description": "Map of questionNumber string to official answer option letter." }
+      },
+      "required": ["examId", "examTitle", "subjectId", "totalQuestions", "answers"]
     }
   },
   "firestore": {
+    "/exam_answer_keys/{examId}": {
+      "schema": { "$ref": "#/entities/ExamAnswerKey" },
+      "description": "Server-only exam answer keys (all client read/write denied)."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Per-user student registration profile isolated by Firebase Auth UID."
+      "description": "Per-user student registration profile isolated by Firebase Auth UID (readable by verified admin for stats)."
     },
     "/users/{userId}/attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/ExamAttempt" },
-      "description": "Per-user exam attempt history isolated by Firebase Auth UID."
+      "description": "Per-user immutable exam attempt history isolated by Firebase Auth UID."
     },
     "/users/{userId}/progress/{examId}": {
       "schema": { "$ref": "#/entities/ExamProgress" },
-      "description": "Per-user aggregated exam progress and best scores."
+      "description": "Per-user monotonic aggregated exam progress and best scores."
     },
     "/users/{userId}/bookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/BookmarkedQuestion" },
       "description": "Per-user saved question bookmarks for quick review."
+    },
+    "/explanations/{cacheKey}": {
+      "schema": { "$ref": "#/entities/CachedExplanation" },
+      "description": "Shared immutable AI explanation cache keyed by <examId>_q<questionNumber>."
     }
   }
 }

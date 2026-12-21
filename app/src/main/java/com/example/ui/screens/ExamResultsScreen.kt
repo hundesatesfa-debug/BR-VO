@@ -33,11 +33,17 @@ import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,9 +75,11 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ExamPart
 import com.example.data.ExamQuestion
 import com.example.data.LocalAttemptResult
+import com.example.data.SavedStudyPdf
 import com.example.ui.ExplanationUiState
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class ReviewFilter(val label: String) {
@@ -92,14 +100,59 @@ fun ExamResultsScreen(
     syncSaving: Boolean,
     lastSyncSucceeded: Boolean?,
     explanations: Map<String, ExplanationUiState>,
+    isGeneratingPdf: Boolean,
+    savedPdfForPrompt: SavedStudyPdf?,
+    existingExamPdf: SavedStudyPdf?,
     onRequestExplanation: (question: ExamQuestion, userPick: String?, forceRetry: Boolean) -> Unit,
     onAskTutor: (question: ExamQuestion, userPick: String?) -> Unit,
+    onGeneratePdf: (missed: List<Pair<ExamQuestion, String?>>) -> Unit,
+    onOpenPdf: (SavedStudyPdf) -> Unit,
+    onExportPdf: (SavedStudyPdf) -> Unit,
+    onSharePdf: (SavedStudyPdf) -> Unit,
+    onDismissPdfPrompt: () -> Unit,
+    onDeletePdf: (SavedStudyPdf) -> Unit,
     onBackToExams: () -> Unit,
     onRetry: () -> Unit,
     onOpenNextExam: (ExamPart) -> Unit,
     onOpenSignIn: () -> Unit,
 ) {
     BackHandler(onBack = onBackToExams)
+
+    val missedQuestions = remember(examPart, result) {
+        examPart?.questions.orEmpty()
+            .filter { q ->
+                q.correctAnswer.isNotBlank() && run {
+                    val pick = result.selectedAnswers[q.number]
+                    pick.isNullOrBlank() || !pick.equals(q.correctAnswer, ignoreCase = true)
+                }
+            }
+            .map { q -> q to result.selectedAnswers[q.number] }
+    }
+
+    val explainedTerminalCount = missedQuestions.count { (q, _) ->
+        val st = explanations["${result.examId}_q${q.number}"]
+        st is ExplanationUiState.Success || st is ExplanationUiState.Error
+    }
+    var autoPdfTriggered by remember(
+        result.examId,
+        result.durationSeconds,
+        result.correctCount,
+        result.wrongCount,
+        result.skippedCount,
+    ) { mutableStateOf(false) }
+    LaunchedEffect(missedQuestions.size, explainedTerminalCount, isGeneratingPdf, autoPdfTriggered) {
+        if (
+            !autoPdfTriggered &&
+            !isGeneratingPdf &&
+            missedQuestions.isNotEmpty() &&
+            explainedTerminalCount == missedQuestions.size
+        ) {
+            autoPdfTriggered = true
+            onGeneratePdf(missedQuestions)
+        }
+    }
+
+    var pdfPendingDelete by remember { mutableStateOf<SavedStudyPdf?>(null) }
 
     val percent = if (result.scoredQuestions > 0) {
         ((result.correctCount.toDouble() / result.scoredQuestions.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
@@ -331,6 +384,26 @@ fun ExamResultsScreen(
                     }
                 }
 
+                // Review PDF card (auto-generated after AI explanations complete, or manually triggered)
+                if (missedQuestions.isNotEmpty()) {
+                    item {
+                        ReviewPdfActionCard(
+                            isGenerating = isGeneratingPdf,
+                            existingPdf = existingExamPdf,
+                            explainedCount = explainedTerminalCount,
+                            totalMissed = missedQuestions.size,
+                            onGenerateClick = {
+                                autoPdfTriggered = true
+                                onGeneratePdf(missedQuestions)
+                            },
+                            onOpenPdf = onOpenPdf,
+                            onExportPdf = onExportPdf,
+                            onSharePdf = onSharePdf,
+                            onRequestDelete = { pdfPendingDelete = it },
+                        )
+                    }
+                }
+
                 // Review section header
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -402,6 +475,212 @@ fun ExamResultsScreen(
             }
         }
     }
+
+    if (savedPdfForPrompt != null && savedPdfForPrompt.examId == result.examId) {
+        AlertDialog(
+            onDismissRequest = onDismissPdfPrompt,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.PictureAsPdf,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+            title = { Text("Your Review PDF Is Ready") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "All missed and skipped questions (${savedPdfForPrompt.wrongCount} wrong, ${savedPdfForPrompt.skippedCount} skipped) with their AI explanations have been compiled into a printable study PDF.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "It stays safely inside your Saved → PDFs library and will only be deleted if you choose to delete it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onExportPdf(savedPdfForPrompt)
+                        onDismissPdfPrompt()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pdf_prompt_save_button"),
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save Copy")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            onOpenPdf(savedPdfForPrompt)
+                            onDismissPdfPrompt()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pdf_prompt_open_button"),
+                    ) {
+                        Text("Open")
+                    }
+                    TextButton(
+                        onClick = onDismissPdfPrompt,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pdf_prompt_keep_button"),
+                    ) {
+                        Text("Keep in App")
+                    }
+                }
+            },
+        )
+    }
+
+    pdfPendingDelete?.let { pdf ->
+        AlertDialog(
+            onDismissRequest = { pdfPendingDelete = null },
+            title = { Text("Delete Review PDF?") },
+            text = {
+                Text("This will permanently remove \"${pdf.examTitle}\" review PDF from your device.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pdfPendingDelete = null
+                        onDeletePdf(pdf)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_delete_pdf_button"),
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pdfPendingDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ReviewPdfActionCard(
+    isGenerating: Boolean,
+    existingPdf: SavedStudyPdf?,
+    explainedCount: Int,
+    totalMissed: Int,
+    onGenerateClick: () -> Unit,
+    onOpenPdf: (SavedStudyPdf) -> Unit,
+    onExportPdf: (SavedStudyPdf) -> Unit,
+    onSharePdf: (SavedStudyPdf) -> Unit,
+    onRequestDelete: (SavedStudyPdf) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PictureAsPdf,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            isGenerating -> "Building Review PDF..."
+                            existingPdf != null -> "Wrong-Answer Review PDF Saved"
+                            else -> "Review PDF Study Sheet"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = when {
+                            isGenerating -> "Compiling $totalMissed missed questions & AI explanations."
+                            existingPdf != null -> "${existingPdf.wrongCount} wrong • ${existingPdf.skippedCount} skipped • ${formatFileSize(existingPdf.fileSizeBytes)} • Kept until you delete it"
+                            else -> "$explainedCount/$totalMissed explanations ready — PDF builds automatically when done."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (isGenerating) {
+                    CircularProgressIndicator(strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
+                }
+            }
+
+            if (!isGenerating && existingPdf != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = { onExportPdf(existingPdf) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("results_save_pdf_button"),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Save Copy")
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenPdf(existingPdf) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("results_open_pdf_button"),
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = "Open PDF", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Open")
+                    }
+                    IconButton(
+                        onClick = { onSharePdf(existingPdf) },
+                        modifier = Modifier.testTag("results_share_pdf_button"),
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share PDF")
+                    }
+                    IconButton(
+                        onClick = { onRequestDelete(existingPdf) },
+                        modifier = Modifier.testTag("results_delete_pdf_button"),
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete PDF")
+                    }
+                }
+            } else if (!isGenerating) {
+                OutlinedButton(
+                    onClick = onGenerateClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("results_create_pdf_button"),
+                ) {
+                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Create Review PDF Now")
+                }
+            }
+        }
+    }
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return "${kb.roundToInt()} KB"
+    return String.format(Locale.US, "%.1f MB", kb / 1024.0)
 }
 
 @Composable
@@ -595,7 +874,7 @@ private fun ReviewQuestionCard(
                 }
 
                 is ExplanationUiState.Success -> {
-                    AiExplanationContainer(isError = false) {
+                    AiExplanationContainer(isError = false, fromCache = explanationState.fromCache) {
                         Text(
                             text = explanationState.text,
                             style = MaterialTheme.typography.bodySmall,
@@ -664,6 +943,7 @@ private fun ReviewQuestionCard(
 @Composable
 private fun AiExplanationContainer(
     isError: Boolean,
+    fromCache: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val examColors = LocalExamColors.current
@@ -683,6 +963,7 @@ private fun AiExplanationContainer(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
                     imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.AutoAwesome,
@@ -694,7 +975,21 @@ private fun AiExplanationContainer(
                     text = if (isError) "AI Explanation Unavailable" else "AI Tutor Explanation",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = if (isError) examColors.wrong else MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f),
                 )
+                if (fromCache && !isError) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = examColors.correctBg,
+                    ) {
+                        Text(
+                            text = "Cached • Instant",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = examColors.correct,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
             content()
         }

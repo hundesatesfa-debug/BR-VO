@@ -2,8 +2,10 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.auth.signOutUser
+import com.example.data.SavedStudyPdf
 import com.example.data.ThemeMode
+import com.example.pdf.StudyPdfGenerator
 import com.example.ui.AiTutorViewModel
 import com.example.ui.AppScreen
 import com.example.ui.ExamViewModel
@@ -46,6 +50,7 @@ import com.example.ui.components.ConstantsReferenceSheet
 import com.example.ui.components.EditProfileSheet
 import com.example.ui.components.StartExamModeSheet
 import com.example.ui.components.UnlockExamsSheet
+import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiTutorScreen
 import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.DigitalExamScreen
@@ -57,6 +62,9 @@ import com.example.ui.theme.ApexExamTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +103,55 @@ private fun ApexExamApp(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     var showConstantsSheet by remember { mutableStateOf(false) }
+    var pendingExportPdf by remember { mutableStateOf<SavedStudyPdf?>(null) }
+
+    val createPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val target = pendingExportPdf
+        pendingExportPdf = null
+        if (uri != null && target != null) {
+            scope.launch {
+                val file = aiTutorViewModel.pdfStore.resolveFile(target)
+                val msg = if (file == null || !file.exists()) {
+                    "Review PDF file is missing or unavailable."
+                } else {
+                    val res = withContext(Dispatchers.IO) {
+                        StudyPdfGenerator.copyPdfToUri(context, file, uri)
+                    }
+                    if (res.isSuccess) {
+                        "Review PDF saved to your selected location."
+                    } else {
+                        "Could not save PDF copy: ${res.exceptionOrNull()?.localizedMessage ?: "unknown error"}"
+                    }
+                }
+                snackbarHostState.showSnackbar(msg)
+            }
+        }
+    }
+
+    val openSavedPdf: (SavedStudyPdf) -> Unit = { pdf ->
+        val file = aiTutorViewModel.pdfStore.resolveFile(pdf)
+        if (file == null || !file.exists()) {
+            scope.launch { snackbarHostState.showSnackbar("Review PDF file is missing or unavailable.") }
+        } else if (!StudyPdfGenerator.openPdfExternally(context, file)) {
+            scope.launch { snackbarHostState.showSnackbar("No PDF viewer app found on this device.") }
+        }
+    }
+
+    val shareSavedPdf: (SavedStudyPdf) -> Unit = { pdf ->
+        val file = aiTutorViewModel.pdfStore.resolveFile(pdf)
+        if (file == null || !file.exists()) {
+            scope.launch { snackbarHostState.showSnackbar("Review PDF file is missing or unavailable.") }
+        } else if (!StudyPdfGenerator.sharePdf(context, file, "${pdf.subjectName} - ${pdf.examTitle} Review")) {
+            scope.launch { snackbarHostState.showSnackbar("Unable to share this PDF right now.") }
+        }
+    }
+
+    val exportSavedPdf: (SavedStudyPdf) -> Unit = { pdf ->
+        pendingExportPdf = pdf
+        createPdfLauncher.launch(pdf.fileName)
+    }
 
     DisposableEffect(Unit) {
         val auth = Firebase.auth
@@ -105,6 +162,7 @@ private fun ApexExamApp(
                 displayName = user?.displayName,
                 email = user?.email,
                 photoUrl = user?.photoUrl?.toString(),
+                emailVerified = user?.isEmailVerified == true,
             )
         }
         auth.addAuthStateListener(listener)
@@ -114,6 +172,7 @@ private fun ApexExamApp(
             displayName = initial?.displayName,
             email = initial?.email,
             photoUrl = initial?.photoUrl?.toString(),
+            emailVerified = initial?.isEmailVerified == true,
         )
         onDispose {
             auth.removeAuthStateListener(listener)
@@ -124,6 +183,12 @@ private fun ApexExamApp(
         val msg = uiState.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearStatusMessage()
+    }
+
+    LaunchedEffect(tutorState.pdfStatusMessage) {
+        val msg = tutorState.pdfStatusMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        aiTutorViewModel.clearPdfStatus()
     }
 
     val showBottomBar = uiState.currentScreen == AppScreen.Home ||
@@ -199,6 +264,7 @@ private fun ApexExamApp(
                         onOpenPhysicsExams = { viewModel.openSubject("physics") },
                         onOpenBiologyExams = { viewModel.openSubject("biology") },
                         onOpenGeographyExams = { viewModel.openSubject("geography") },
+                        onOpenAdmin = { viewModel.navigateTo(AppScreen.Admin) },
                         contentPadding = rootPadding,
                     )
                 }
@@ -264,6 +330,13 @@ private fun ApexExamApp(
                 is AppScreen.Results -> {
                     val examPart = viewModel.getExamPart(screen.result.examId)
                     val nextExam = viewModel.getNextExamAfter(screen.result.examId)
+                    val subjectId = examPart?.subjectId ?: "physics"
+                    val subjectName = when (subjectId) {
+                        "geography" -> "Geography"
+                        "biology" -> "Biology"
+                        else -> "Physics"
+                    }
+                    val existingExamPdf = tutorState.savedPdfs.firstOrNull { it.examId == screen.result.examId }
                     ExamResultsScreen(
                         result = screen.result,
                         examPart = examPart,
@@ -273,17 +346,17 @@ private fun ApexExamApp(
                         syncSaving = uiState.syncSaving,
                         lastSyncSucceeded = uiState.lastSyncSucceeded,
                         explanations = tutorState.explanations,
+                        isGeneratingPdf = tutorState.isGeneratingPdf,
+                        savedPdfForPrompt = tutorState.latestGeneratedPdf,
+                        existingExamPdf = existingExamPdf,
                         onRequestExplanation = { q, userPick, forceRetry ->
                             aiTutorViewModel.requestExplanation(
                                 examId = screen.result.examId,
                                 question = q,
                                 userPick = userPick,
                                 forceRetry = forceRetry,
-                                subjectName = when (examPart?.subjectId) {
-                                    "geography" -> "Geography"
-                                    "biology" -> "Biology"
-                                    else -> "Physics"
-                                },
+                                subjectName = subjectName,
+                                subjectId = subjectId,
                             )
                         },
                         onAskTutor = { q, userPick ->
@@ -291,6 +364,23 @@ private fun ApexExamApp(
                             viewModel.switchTopTab(AppScreen.AiTutor)
                             aiTutorViewModel.sendMessage(prompt)
                         },
+                        onGeneratePdf = { missed ->
+                            aiTutorViewModel.generateReviewPdf(
+                                examId = screen.result.examId,
+                                examTitle = screen.result.examTitle,
+                                subjectName = subjectName,
+                                scoreCorrect = screen.result.correctCount,
+                                totalScored = screen.result.scoredQuestions,
+                                wrongCount = screen.result.wrongCount,
+                                skippedCount = screen.result.skippedCount,
+                                missedQuestions = missed,
+                            )
+                        },
+                        onOpenPdf = openSavedPdf,
+                        onExportPdf = exportSavedPdf,
+                        onSharePdf = shareSavedPdf,
+                        onDismissPdfPrompt = aiTutorViewModel::clearLatestGeneratedPdf,
+                        onDeletePdf = { pdf -> aiTutorViewModel.deleteSavedPdf(pdf.id) },
                         onBackToExams = {
                             viewModel.openSubject(
                                 subjectId = examPart?.subjectId ?: uiState.selectedSubjectId,
@@ -317,6 +407,7 @@ private fun ApexExamApp(
                 AppScreen.Bookmarks -> {
                     BookmarksScreen(
                         uiState = uiState,
+                        savedPdfs = tutorState.savedPdfs,
                         onJumpToBookmark = viewModel::jumpToBookmarkedQuestion,
                         onRemoveBookmark = { bm ->
                             viewModel.toggleBookmark(
@@ -326,14 +417,34 @@ private fun ApexExamApp(
                                 questionPreview = bm.questionPreview,
                             )
                         },
+                        onOpenPdf = openSavedPdf,
+                        onExportPdf = exportSavedPdf,
+                        onSharePdf = shareSavedPdf,
+                        onDeletePdf = { pdf -> aiTutorViewModel.deleteSavedPdf(pdf.id) },
                         onRegisterSubmit = viewModel::registerStudentProfile,
                         onOpenCloudBackup = { viewModel.showEditProfileSheet() },
                         onAuthSuccess = {
                             val user = Firebase.auth.currentUser
-                            viewModel.syncAuthState(user?.uid, user?.displayName, user?.email, user?.photoUrl?.toString())
+                            viewModel.syncAuthState(
+                                uid = user?.uid,
+                                displayName = user?.displayName,
+                                email = user?.email,
+                                photoUrl = user?.photoUrl?.toString(),
+                                emailVerified = user?.isEmailVerified == true,
+                            )
                         },
                         onAuthError = viewModel::setAuthError,
                         contentPadding = rootPadding,
+                    )
+                }
+
+                AppScreen.Admin -> {
+                    AdminScreen(
+                        adminState = uiState.adminState,
+                        totalQuestionsCount = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2604 },
+                        adminEmail = uiState.userEmail,
+                        onBack = { viewModel.navigateBack() },
+                        onRefresh = { viewModel.refreshAdminDashboard() },
                     )
                 }
             }
@@ -352,7 +463,13 @@ private fun ApexExamApp(
             onRegisterSubmit = viewModel::registerStudentProfile,
             onAuthSuccess = {
                 val user = Firebase.auth.currentUser
-                viewModel.syncAuthState(user?.uid, user?.displayName, user?.email, user?.photoUrl?.toString())
+                viewModel.syncAuthState(
+                    uid = user?.uid,
+                    displayName = user?.displayName,
+                    email = user?.email,
+                    photoUrl = user?.photoUrl?.toString(),
+                    emailVerified = user?.isEmailVerified == true,
+                )
             },
             onAuthError = viewModel::setAuthError,
             onDismiss = viewModel::dismissUnlockSheet,
@@ -369,7 +486,13 @@ private fun ApexExamApp(
             onSaveProfile = viewModel::registerStudentProfile,
             onAuthSuccess = {
                 val user = Firebase.auth.currentUser
-                viewModel.syncAuthState(user?.uid, user?.displayName, user?.email, user?.photoUrl?.toString())
+                viewModel.syncAuthState(
+                    uid = user?.uid,
+                    displayName = user?.displayName,
+                    email = user?.email,
+                    photoUrl = user?.photoUrl?.toString(),
+                    emailVerified = user?.isEmailVerified == true,
+                )
             },
             onAuthError = viewModel::setAuthError,
             onClearProfile = { viewModel.clearLocalProfileAndSignOutState() },

@@ -17,8 +17,25 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'hundesatesfa@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSubject(subjectId) {
+      return subjectId is string && subjectId in ['physics', 'biology', 'geography'];
+    }
+
+    function isPercentConsistent(score, total, percent) {
+      return (percent * total - score * 100) * 2 <= total &&
+             (score * 100 - percent * total) * 2 <= total;
     }
 
     function incoming() {
@@ -29,25 +46,27 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // Validation blueprint: ExamAttempt
+    // Validation blueprint: ExamAttempt (immutable once created)
     function isValidExamAttempt(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 64 &&
              data.examId.matches('^[a-zA-Z0-9_\\-]+$') &&
              data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
-             data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 40 &&
+             isValidSubject(data.subjectId) &&
              data.score is int && data.score >= 0 && data.score <= 200 &&
              data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
              data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200 &&
              data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 200 &&
              data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= 200 &&
              data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.score == data.correctCount &&
              data.score <= data.totalQuestions &&
-             data.completedAt is timestamp && data.completedAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+             data.correctCount + data.wrongCount + data.skippedCount <= data.totalQuestions &&
+             data.completedAt is timestamp && data.completedAt == request.time &&
+             data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
-    // Validation blueprint: ExamProgress
+    // Validation blueprint: ExamProgress (monotonic, append-only)
     function isValidExamProgress(data, userId, examId) {
       return data.userId is string && data.userId == userId &&
              data.examId is string && data.examId == examId &&
@@ -60,8 +79,10 @@ service cloud.firestore {
              data.lastScore is int && data.lastScore >= 0 && data.lastScore <= 200 &&
              data.bestScore <= data.totalQuestions &&
              data.lastScore <= data.totalQuestions &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+             data.bestScore >= data.lastScore &&
+             isPercentConsistent(data.bestScore, data.totalQuestions, data.bestPercent) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
     // Validation blueprint: BookmarkedQuestion
@@ -72,7 +93,7 @@ service cloud.firestore {
              data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
              data.questionNumber is int && data.questionNumber >= 1 && data.questionNumber <= 200 &&
              data.questionPreview is string && data.questionPreview.size() >= 1 && data.questionPreview.size() <= 240 &&
-             data.createdAt is timestamp && data.createdAt <= request.time;
+             data.createdAt is timestamp && data.createdAt == request.time;
     }
 
     // Validation blueprint: UserProfile
@@ -83,13 +104,36 @@ service cloud.firestore {
              data.phoneNumber.matches('^[+0-9 ()\\-]+$') &&
              data.stream is string && (data.stream == 'natural' || data.stream == 'social') &&
              data.grade is int && data.grade >= 9 && data.grade <= 12 &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Validation blueprint: CachedExplanation (write-once, key-bound)
+    function isValidCachedExplanation(data, cacheKey) {
+      return data.cacheKey is string && data.cacheKey == cacheKey &&
+             data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 64 &&
+             data.examId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.questionNumber is int && data.questionNumber >= 1 && data.questionNumber <= 200 &&
+             data.cacheKey == data.examId + '_q' + string(data.questionNumber) &&
+             isValidSubject(data.subjectId) &&
+             data.correctAnswer is string &&
+             data.correctAnswer in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', '-'] &&
+             data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 4000 &&
+             data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+             data.createdBy is string && data.createdBy == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt == request.time &&
+             data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Server-only exam answer keys (accessed solely by Cloud Functions Admin SDK)
+    match /exam_answer_keys/{examId} {
+      allow read, write: if false;
     }
 
     // User-scoped student registration profile
     match /users/{userId} {
-      allow get: if isOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
 
       allow create: if isOwner(userId) &&
                        incoming().keys().hasAll([
@@ -100,7 +144,8 @@ service cloud.firestore {
                          'userId', 'fullName', 'phoneNumber', 'stream', 'grade',
                          'createdAt', 'updatedAt'
                        ]) &&
-                       isValidUserProfile(incoming(), userId);
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().createdAt == request.time;
 
       allow update: if isOwner(userId) &&
                        isValidUserProfile(incoming(), userId) &&
@@ -113,7 +158,7 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
-    // User-scoped exam attempts
+    // User-scoped exam attempts (immutable once created; switch to false once Cloud Functions grading is deployed)
     match /users/{userId}/attempts/{attemptId} {
       allow list: if isOwner(userId);
       allow get: if isOwner(userId) && isValidId(attemptId);
@@ -134,21 +179,11 @@ service cloud.firestore {
                        ]) &&
                        isValidExamAttempt(incoming(), userId);
 
-      allow update: if isOwner(userId) &&
-                       isValidId(attemptId) &&
-                       isValidExamAttempt(incoming(), userId) &&
-                       incoming().userId == existing().userId &&
-                       incoming().examId == existing().examId &&
-                       incoming().completedAt == existing().completedAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'score', 'correctCount', 'wrongCount', 'skippedCount',
-                         'durationSeconds', 'updatedAt'
-                       ]);
-
-      allow delete: if isOwner(userId) && isValidId(attemptId);
+      allow update: if false;
+      allow delete: if false;
     }
 
-    // User-scoped per-exam progress summaries
+    // User-scoped per-exam progress summaries (monotonic updates only; switch to false once Cloud Functions grading is deployed)
     match /users/{userId}/progress/{examId} {
       allow list: if isOwner(userId);
       allow get: if isOwner(userId) && isValidId(examId);
@@ -165,20 +200,27 @@ service cloud.firestore {
                          'bestPercent', 'attemptsCount', 'lastScore',
                          'createdAt', 'updatedAt'
                        ]) &&
-                       isValidExamProgress(incoming(), userId, examId);
+                       isValidExamProgress(incoming(), userId, examId) &&
+                       incoming().bestScore == incoming().lastScore &&
+                       incoming().attemptsCount == 1 &&
+                       incoming().createdAt == request.time;
 
       allow update: if isOwner(userId) &&
                        isValidId(examId) &&
                        isValidExamProgress(incoming(), userId, examId) &&
                        incoming().userId == existing().userId &&
                        incoming().examId == existing().examId &&
+                       incoming().totalQuestions == existing().totalQuestions &&
                        incoming().createdAt == existing().createdAt &&
+                       incoming().bestScore >= existing().bestScore &&
+                       incoming().bestPercent >= existing().bestPercent &&
+                       incoming().attemptsCount == existing().attemptsCount + 1 &&
+                       incoming().bestScore == (incoming().lastScore > existing().bestScore ? incoming().lastScore : existing().bestScore) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'bestScore', 'totalQuestions', 'bestPercent',
-                         'attemptsCount', 'lastScore', 'updatedAt'
+                         'bestScore', 'bestPercent', 'attemptsCount', 'lastScore', 'updatedAt'
                        ]);
 
-      allow delete: if isOwner(userId) && isValidId(examId);
+      allow delete: if false;
     }
 
     // User-scoped question bookmarks
@@ -199,6 +241,29 @@ service cloud.firestore {
                        isValidBookmark(incoming(), userId);
 
       allow delete: if isOwner(userId) && isValidId(bookmarkId);
+    }
+
+    // Shared immutable AI explanation cache (generated once, reused by all students)
+    match /explanations/{cacheKey} {
+      allow get: if isSignedIn() && isValidId(cacheKey);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(cacheKey) &&
+                       incoming().keys().hasAll([
+                         'cacheKey', 'examId', 'questionNumber', 'subjectId',
+                         'correctAnswer', 'explanation', 'model', 'createdBy',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'cacheKey', 'examId', 'questionNumber', 'subjectId',
+                         'correctAnswer', 'explanation', 'model', 'createdBy',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCachedExplanation(incoming(), cacheKey);
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(cacheKey);
     }
   }
 }

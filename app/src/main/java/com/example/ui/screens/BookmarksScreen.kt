@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,12 +29,19 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -42,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,26 +68,36 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BookmarkRecord
 import com.example.data.ExamAttemptRecord
+import com.example.data.SavedStudyPdf
 import com.example.data.StudentProfile
 import com.example.data.UiState
 import com.example.ui.MainUiState
 import com.example.ui.components.StudentRegistrationForm
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
 fun BookmarksScreen(
     uiState: MainUiState,
+    savedPdfs: List<SavedStudyPdf>,
     onJumpToBookmark: (BookmarkRecord) -> Unit,
     onRemoveBookmark: (BookmarkRecord) -> Unit,
+    onOpenPdf: (SavedStudyPdf) -> Unit,
+    onExportPdf: (SavedStudyPdf) -> Unit,
+    onSharePdf: (SavedStudyPdf) -> Unit,
+    onDeletePdf: (SavedStudyPdf) -> Unit,
     onRegisterSubmit: (StudentProfile) -> Unit,
     onOpenCloudBackup: () -> Unit,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Bookmarks, 1 = History
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Bookmarks, 1 = History, 2 = PDFs
+    var pdfPendingDelete by remember { mutableStateOf<SavedStudyPdf?>(null) }
 
     Box(
         modifier = Modifier
@@ -211,24 +231,32 @@ fun BookmarksScreen(
                         SegmentedButton(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("tab_bookmarks"),
                         ) {
-                            Text("Bookmarks")
+                            Text("Bookmarks", maxLines = 1)
                         }
                         SegmentedButton(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("tab_history"),
                         ) {
-                            Text("History")
+                            Text("History", maxLines = 1)
+                        }
+                        SegmentedButton(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("tab_pdfs"),
+                        ) {
+                            Text(if (savedPdfs.isNotEmpty()) "PDFs (${savedPdfs.size})" else "PDFs", maxLines = 1)
                         }
                     }
                 }
 
-                if (selectedTab == 0) {
-                    when (val state = uiState.bookmarksState) {
+                when (selectedTab) {
+                    0 -> when (val state = uiState.bookmarksState) {
                         is UiState.Loading -> item {
                             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
@@ -257,8 +285,8 @@ fun BookmarksScreen(
                             }
                         }
                     }
-                } else {
-                    when (val state = uiState.attemptsState) {
+
+                    1 -> when (val state = uiState.attemptsState) {
                         is UiState.Loading -> item {
                             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
@@ -273,14 +301,37 @@ fun BookmarksScreen(
                                     EmptySavedCard(
                                         icon = Icons.Rounded.History,
                                         title = "No completed attempts yet",
-                                        subtitle = "Finish any Physics exam to log your score, accuracy, and timing here.",
+                                        subtitle = "Finish any Physics, Biology, or Geography exam to log your score, accuracy, and timing here.",
                                     )
                                 }
                             } else {
-                                items(state.data, key = { it.id.ifBlank { "${it.examId}_${it.durationSeconds}" } }) { attempt ->
+                                itemsIndexed(
+                                    items = state.data,
+                                    key = { idx, it -> it.id.ifBlank { "${it.examId}_${it.durationSeconds}_$idx" } },
+                                ) { _, attempt ->
                                     AttemptHistoryCard(attempt = attempt)
                                 }
                             }
+                        }
+                    }
+
+                    else -> if (savedPdfs.isEmpty()) {
+                        item {
+                            EmptySavedCard(
+                                icon = Icons.Rounded.PictureAsPdf,
+                                title = "No review PDFs yet",
+                                subtitle = "After finishing an exam and generating AI explanations for wrong answers, your printable PDF study sheet is automatically kept here until you delete it.",
+                            )
+                        }
+                    } else {
+                        items(savedPdfs, key = { it.id }) { pdf ->
+                            SavedPdfCard(
+                                pdf = pdf,
+                                onOpen = { onOpenPdf(pdf) },
+                                onExport = { onExportPdf(pdf) },
+                                onShare = { onSharePdf(pdf) },
+                                onRequestDelete = { pdfPendingDelete = pdf },
+                            )
                         }
                     }
                 }
@@ -288,6 +339,35 @@ fun BookmarksScreen(
                 item { Spacer(Modifier.height(12.dp)) }
             }
         }
+    }
+
+    pdfPendingDelete?.let { pdf ->
+        AlertDialog(
+            onDismissRequest = { pdfPendingDelete = null },
+            title = { Text("Delete Review PDF?") },
+            text = {
+                Text("This permanently removes the \"${pdf.examTitle}\" review PDF from your device. Other saved PDFs are unaffected.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pdfPendingDelete = null
+                        onDeletePdf(pdf)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("saved_confirm_delete_pdf"),
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pdfPendingDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
@@ -450,6 +530,118 @@ private fun AttemptHistoryCard(attempt: ExamAttemptRecord) {
                 style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
                 color = MaterialTheme.colorScheme.primary,
             )
+        }
+    }
+}
+
+@Composable
+private fun SavedPdfCard(
+    pdf: SavedStudyPdf,
+    onOpen: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val dateLabel = remember(pdf.createdAtMillis) {
+        SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()).format(Date(pdf.createdAtMillis))
+    }
+    val sizeLabel = remember(pdf.fileSizeBytes) {
+        if (pdf.fileSizeBytes < 1024L) "${pdf.fileSizeBytes} B"
+        else {
+            val kb = pdf.fileSizeBytes / 1024.0
+            if (kb < 1024.0) "${kb.roundToInt()} KB" else String.format(Locale.US, "%.1f MB", kb / 1024.0)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("saved_pdf_card_${pdf.examId}"),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "${pdf.subjectName} • ${pdf.examTitle}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Score ${pdf.scorePercent}%  •  ${pdf.wrongCount} wrong  •  ${pdf.skippedCount} skipped",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$dateLabel  •  $sizeLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onOpen,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("saved_pdf_open_${pdf.examId}"),
+                ) {
+                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Open")
+                }
+                OutlinedButton(
+                    onClick = onExport,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("saved_pdf_save_${pdf.examId}"),
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Save Copy")
+                }
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.testTag("saved_pdf_share_${pdf.examId}"),
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Share review PDF")
+                }
+                IconButton(
+                    onClick = onRequestDelete,
+                    modifier = Modifier.testTag("saved_pdf_delete_${pdf.examId}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete review PDF",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
     }
 }

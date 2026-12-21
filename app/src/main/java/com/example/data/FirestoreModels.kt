@@ -64,6 +64,22 @@ data class StudentProfileRecord(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class CachedExplanationRecord(
+    @DocumentId val id: String = "",
+    val cacheKey: String = "",
+    val examId: String = "",
+    val questionNumber: Long = 0L,
+    val subjectId: String = "physics",
+    val correctAnswer: String = "",
+    val explanation: String = "",
+    val model: String = "",
+    val createdBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>

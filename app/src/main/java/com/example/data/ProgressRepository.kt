@@ -124,69 +124,75 @@ class ProgressRepository(private val db: FirebaseFirestore) {
             val uid = requireUserId()
             val safeTotal = result.scoredQuestions.coerceIn(1, 200)
             val safeScore = result.correctCount.coerceIn(0, safeTotal)
-            val safeWrong = result.wrongCount.coerceIn(0, 200)
-            val safeSkipped = result.skippedCount.coerceIn(0, 200)
+            val remaining = (safeTotal - safeScore).coerceAtLeast(0)
+            val safeWrong = result.wrongCount.coerceIn(0, remaining)
+            val safeSkipped = result.skippedCount.coerceIn(0, (remaining - safeWrong).coerceAtLeast(0))
             val safeDuration = result.durationSeconds.coerceIn(0, 86400)
-            val safeExamId = result.examId.take(64)
-            val safeTitle = result.examTitle.take(120)
+            val safeExamId = result.examId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64).ifBlank { "unknown_exam" }
+            val safeTitle = result.examTitle.trim().take(120).ifBlank { safeExamId }
 
-            val attemptRef = db.collection("users").document(uid).collection("attempts").document()
-            docPath = attemptRef.path
+            val userRef = db.collection("users").document(uid)
+            val attemptRef = userRef.collection("attempts").document()
+            val progressRef = userRef.collection("progress").document(safeExamId)
+            docPath = progressRef.path
+
             val inferredSubjectId = when {
                 safeExamId.startsWith("bio_") -> "biology"
                 safeExamId.startsWith("geo_") -> "geography"
                 else -> "physics"
             }
-            val attemptPayload = mapOf(
-                "userId" to uid,
-                "examId" to safeExamId,
-                "examTitle" to safeTitle,
-                "subjectId" to inferredSubjectId,
-                "score" to safeScore,
-                "totalQuestions" to safeTotal,
-                "correctCount" to safeScore,
-                "wrongCount" to safeWrong,
-                "skippedCount" to safeSkipped,
-                "durationSeconds" to safeDuration,
-                "completedAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            attemptRef.set(attemptPayload).await()
 
-            val progressRef = db.collection("users").document(uid).collection("progress").document(safeExamId)
-            docPath = progressRef.path
-            val existing = progressRef.get().await()
-            val percent = ((safeScore.toDouble() / safeTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+            db.runTransaction { tx ->
+                // Firestore transactions require all reads before any writes.
+                val existing = tx.get(progressRef)
 
-            if (!existing.exists()) {
-                val createProgress = mapOf(
+                val attemptPayload = mapOf(
                     "userId" to uid,
                     "examId" to safeExamId,
-                    "bestScore" to safeScore,
+                    "examTitle" to safeTitle,
+                    "subjectId" to inferredSubjectId,
+                    "score" to safeScore,
                     "totalQuestions" to safeTotal,
-                    "bestPercent" to percent,
-                    "attemptsCount" to 1,
-                    "lastScore" to safeScore,
-                    "createdAt" to FieldValue.serverTimestamp(),
+                    "correctCount" to safeScore,
+                    "wrongCount" to safeWrong,
+                    "skippedCount" to safeSkipped,
+                    "durationSeconds" to safeDuration,
+                    "completedAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
-                progressRef.set(createProgress).await()
-            } else {
-                val prevBest = (existing.get("bestScore") as? Number)?.toInt() ?: 0
-                val prevBestPercent = (existing.get("bestPercent") as? Number)?.toInt() ?: 0
-                val prevAttempts = (existing.get("attemptsCount") as? Number)?.toInt() ?: 0
-                val newBest = maxOf(prevBest, safeScore).coerceAtMost(safeTotal)
-                val newBestPercent = maxOf(prevBestPercent, percent).coerceIn(0, 100)
-                val updateProgress = mapOf(
-                    "bestScore" to newBest,
-                    "totalQuestions" to safeTotal,
-                    "bestPercent" to newBestPercent,
-                    "attemptsCount" to (prevAttempts + 1).coerceAtMost(10000),
-                    "lastScore" to safeScore,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-                progressRef.update(updateProgress).await()
-            }
+                tx.set(attemptRef, attemptPayload)
+
+                if (!existing.exists()) {
+                    val percent = ((safeScore.toDouble() / safeTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+                    val createProgress = mapOf(
+                        "userId" to uid,
+                        "examId" to safeExamId,
+                        "bestScore" to safeScore,
+                        "totalQuestions" to safeTotal,
+                        "bestPercent" to percent,
+                        "attemptsCount" to 1,
+                        "lastScore" to safeScore,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                    tx.set(progressRef, createProgress)
+                } else {
+                    val existingTotal = ((existing.get("totalQuestions") as? Number)?.toInt() ?: safeTotal).coerceIn(1, 200)
+                    val prevBest = ((existing.get("bestScore") as? Number)?.toInt() ?: 0).coerceIn(0, existingTotal)
+                    val prevAttempts = ((existing.get("attemptsCount") as? Number)?.toInt() ?: 0).coerceIn(0, 9999)
+                    val clampedLastScore = safeScore.coerceIn(0, existingTotal)
+                    val newBest = maxOf(prevBest, clampedLastScore)
+                    val newBestPercent = ((newBest.toDouble() / existingTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+                    val updateProgress = mapOf(
+                        "bestScore" to newBest,
+                        "bestPercent" to newBestPercent,
+                        "attemptsCount" to prevAttempts + 1,
+                        "lastScore" to clampedLastScore,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                    tx.update(progressRef, updateProgress)
+                }
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -298,4 +304,117 @@ class ProgressRepository(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    suspend fun getCachedExplanation(cacheKey: String): String? {
+        if (auth.currentUser == null) return null
+        val path = "explanations/$cacheKey"
+        return try {
+            val snap = db.collection("explanations").document(cacheKey).get().await()
+            if (!snap.exists()) null
+            else snap.getString("explanation")?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            null
+        }
+    }
+
+    suspend fun saveCachedExplanation(
+        cacheKey: String,
+        examId: String,
+        questionNumber: Int,
+        subjectId: String,
+        correctAnswer: String,
+        explanation: String,
+        model: String,
+    ): Result<Unit> {
+        val path = "explanations/$cacheKey"
+        return try {
+            val uid = requireUserId()
+            val safeExamId = examId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64)
+            val safeQuestionNum = questionNumber.coerceIn(1, 200)
+            val canonicalKey = "${safeExamId}_q$safeQuestionNum"
+            if (safeExamId.isBlank() || cacheKey != canonicalKey) {
+                return Result.failure(IllegalArgumentException("Cache key does not match examId and questionNumber."))
+            }
+            val safeSubject = subjectId.trim().lowercase().takeIf {
+                it == "physics" || it == "biology" || it == "geography"
+            } ?: "physics"
+            val normalizedCorrect = correctAnswer.trim().uppercase()
+            val safeCorrect = normalizedCorrect.takeIf {
+                it in setOf("A", "B", "C", "D", "E", "F", "G", "H", "-")
+            } ?: "-"
+            val safeExplanation = explanation.trim().take(4000)
+            val safeModel = model.trim().ifEmpty { "gemini-3.5-flash-lite" }.take(80)
+            if (safeExplanation.isEmpty()) return Result.success(Unit)
+            val payload = mapOf(
+                "cacheKey" to canonicalKey,
+                "examId" to safeExamId,
+                "questionNumber" to safeQuestionNum,
+                "subjectId" to safeSubject,
+                "correctAnswer" to safeCorrect,
+                "explanation" to safeExplanation,
+                "model" to safeModel,
+                "createdBy" to uid,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            db.collection("explanations").document(canonicalKey).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // If another student cached it concurrently, immutability rejects overwrite cleanly.
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchAdminDashboardData(): Result<AdminDashboardSnapshot> {
+        var currentPath = "users"
+        return try {
+            val uid = requireUserId()
+            val usersSnap = db.collection("users")
+                .limit(1000)
+                .get()
+                .await()
+            val students = usersSnap.toObjects(
+                StudentProfileRecord::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+            ).sortedBy { it.fullName.lowercase() }
+
+            currentPath = "explanations"
+            val cacheSnap = db.collection("explanations")
+                .limit(5000)
+                .get()
+                .await()
+            val cachedBySubject = mutableMapOf<String, Int>()
+            cacheSnap.documents.forEach { doc ->
+                val subj = doc.getString("subjectId") ?: "physics"
+                cachedBySubject[subj] = (cachedBySubject[subj] ?: 0) + 1
+            }
+
+            Result.success(
+                AdminDashboardSnapshot(
+                    adminUid = uid,
+                    students = students,
+                    cachedExplanationsCount = cacheSnap.size(),
+                    cachedBySubject = cachedBySubject,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, currentPath)
+            Result.failure(e)
+        }
+    }
 }
+
+data class AdminDashboardSnapshot(
+    val adminUid: String,
+    val students: List<StudentProfileRecord>,
+    val cachedExplanationsCount: Int,
+    val cachedBySubject: Map<String, Int>,
+)

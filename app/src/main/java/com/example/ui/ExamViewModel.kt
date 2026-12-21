@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AdminDashboardSnapshot
 import com.example.data.BookmarkRecord
 import com.example.data.ExamAssetLoader
 import com.example.data.ExamAttemptRecord
@@ -19,6 +20,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+const val ADMIN_EMAIL = "hundesatesfa@gmail.com"
 
 sealed interface AppScreen {
     data object Home : AppScreen
@@ -36,6 +41,7 @@ sealed interface AppScreen {
     data class Results(val result: LocalAttemptResult) : AppScreen
     data object AiTutor : AppScreen
     data object Bookmarks : AppScreen
+    data object Admin : AppScreen
 }
 
 data class ActiveExamState(
@@ -69,6 +75,7 @@ data class MainUiState(
     val userDisplayName: String? = null,
     val userEmail: String? = null,
     val userPhotoUrl: String? = null,
+    val userEmailVerified: Boolean = false,
     val attemptsState: UiState<List<ExamAttemptRecord>> = UiState.Success(emptyList()),
     val progressMap: Map<String, ExamProgressRecord> = emptyMap(),
     val bookmarksState: UiState<List<BookmarkRecord>> = UiState.Success(emptyList()),
@@ -82,8 +89,11 @@ data class MainUiState(
     val pendingOpenExamIdAfterAuth: String? = null,
     val modePickerExam: ExamPart? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val adminState: UiState<AdminDashboardSnapshot> = UiState.Loading,
 ) {
     val isSignedIn: Boolean get() = !userId.isNullOrBlank()
+    val isAdmin: Boolean
+        get() = isSignedIn && userEmailVerified && userEmail.equals(ADMIN_EMAIL, ignoreCase = true)
     val isRegistered: Boolean get() = localProfile != null
     /** Exams beyond Part 1 unlock once the student registers their info OR signs in with Google. */
     val isUnlocked: Boolean get() = isRegistered || isSignedIn
@@ -127,6 +137,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
     private var progressJob: Job? = null
     private var bookmarksJob: Job? = null
     private var profileJob: Job? = null
+    private var pendingSyncJob: Job? = null
     private var timerJob: Job? = null
 
     init {
@@ -159,7 +170,9 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadExamCatalog() {
         viewModelScope.launch {
             try {
-                val parts = ExamAssetLoader.loadPhysicsExams(getApplication())
+                val parts = withContext(Dispatchers.IO) {
+                    ExamAssetLoader.loadPhysicsExams(getApplication())
+                }
                 _uiState.update {
                     it.copy(examParts = parts, isLoadingExams = false, examLoadError = null)
                 }
@@ -176,7 +189,9 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             try {
-                val geoParts = ExamAssetLoader.loadGeographyExams(getApplication())
+                val geoParts = withContext(Dispatchers.IO) {
+                    ExamAssetLoader.loadGeographyExams(getApplication())
+                }
                 _uiState.update {
                     it.copy(
                         geographyExamParts = geoParts,
@@ -197,7 +212,9 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             try {
-                val bioParts = ExamAssetLoader.loadBiologyExams(getApplication())
+                val bioParts = withContext(Dispatchers.IO) {
+                    ExamAssetLoader.loadBiologyExams(getApplication())
+                }
                 _uiState.update {
                     it.copy(
                         biologyExamParts = bioParts,
@@ -281,6 +298,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         displayName: String?,
         email: String?,
         photoUrl: String?,
+        emailVerified: Boolean = false,
     ) {
         val current = _uiState.value.userId
         if (uid.isNullOrBlank()) {
@@ -288,6 +306,14 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (current == uid && attemptsJob?.isActive == true) {
+            _uiState.update {
+                it.copy(
+                    userDisplayName = displayName,
+                    userEmail = email,
+                    userPhotoUrl = photoUrl,
+                    userEmailVerified = emailVerified,
+                )
+            }
             return
         }
         detachUser()
@@ -297,6 +323,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                 userDisplayName = displayName,
                 userEmail = email,
                 userPhotoUrl = photoUrl,
+                userEmailVerified = emailVerified,
                 attemptsState = UiState.Loading,
                 bookmarksState = UiState.Loading,
                 showUnlockSheet = false,
@@ -406,6 +433,21 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(bookmarksState = UiState.Success(list)) }
                 }
         }
+
+        pendingSyncJob?.cancel()
+        pendingSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            val queued = localStore.loadPendingSync()
+            if (queued.isEmpty()) return@launch
+            for (item in queued) {
+                if (Firebase.auth.currentUser?.uid != uid) break
+                val syncRes = repository.saveAttemptAndProgress(item.result)
+                if (syncRes.isSuccess) {
+                    localStore.removePendingSync(item.id)
+                } else {
+                    break
+                }
+            }
+        }
     }
 
     fun detachUser() {
@@ -413,22 +455,54 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         attemptsJob?.cancel()
         progressJob?.cancel()
         bookmarksJob?.cancel()
+        pendingSyncJob?.cancel()
         profileJob = null
         attemptsJob = null
         progressJob = null
         bookmarksJob = null
+        pendingSyncJob = null
         _uiState.update {
             it.copy(
                 userId = null,
                 userDisplayName = null,
                 userEmail = null,
                 userPhotoUrl = null,
+                userEmailVerified = false,
                 attemptsState = UiState.Success(localStore.loadAttempts()),
                 progressMap = localStore.loadProgress(),
                 bookmarksState = UiState.Success(localStore.loadBookmarks()),
                 pendingOpenExamIdAfterAuth = null,
                 lastSyncSucceeded = null,
+                adminState = UiState.Loading,
             )
+        }
+    }
+
+    fun refreshAdminDashboard() {
+        if (!_uiState.value.isAdmin) {
+            _uiState.update {
+                it.copy(
+                    adminState = UiState.Error(
+                        "Only the verified administrator account can access this dashboard.",
+                    ),
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(adminState = UiState.Loading) }
+        viewModelScope.launch {
+            val result = repository.fetchAdminDashboardData()
+            result.onSuccess { snapshot ->
+                _uiState.update { it.copy(adminState = UiState.Success(snapshot)) }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        adminState = UiState.Error(
+                            err.localizedMessage ?: "Unable to load admin analytics. Verify you are signed in with the admin Google account.",
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -612,8 +686,8 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         val isCloud = _uiState.value.isSignedIn
         val isLocalRegistered = _uiState.value.isRegistered
 
-        // Always keep offline copy when registered locally
-        if (isLocalRegistered) {
+        // Always keep an offline copy for registered or Google-signed-in students
+        if (isLocalRegistered || isCloud) {
             localStore.saveAttemptAndProgress(result)
         }
 
@@ -633,12 +707,17 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         if (isCloud) {
             viewModelScope.launch {
                 val res = repository.saveAttemptAndProgress(result)
+                if (res.isFailure) {
+                    withContext(Dispatchers.IO) {
+                        localStore.enqueuePendingSync(result)
+                    }
+                }
                 _uiState.update {
                     it.copy(
                         syncSaving = false,
                         lastSyncSucceeded = res.isSuccess,
                         statusMessage = if (res.isFailure) {
-                            "Score saved on device. Cloud sync failed — please check connection."
+                            "Score saved offline and queued for automatic cloud sync."
                         } else {
                             null
                         },
@@ -745,6 +824,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         attemptsJob?.cancel()
         progressJob?.cancel()
         bookmarksJob?.cancel()
+        pendingSyncJob?.cancel()
         super.onCleared()
     }
 }

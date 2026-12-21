@@ -19,8 +19,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "AiTutorService"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val PRIMARY_TIMEOUT_MS = 15_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
+const val PRIMARY_MODEL_NAME = "gemini-3.5-flash-lite"
+const val FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
+
+data class AiTextResult(
+    val text: String,
+    val modelName: String,
+)
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -62,12 +69,13 @@ class AiTutorService {
         )
 
     private val primaryModel by lazy {
-        // gemini-4-hydrogen requires ThinkingLevel.LOW (MINIMAL throws HTTP 400).
-        createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+        // Ultra-fast lightweight model for interactive tutoring and concise MCQ explanations.
+        createModel(modelName = PRIMARY_MODEL_NAME, level = ThinkingLevel.MINIMAL)
     }
 
     private val fallbackModel by lazy {
-        createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+        // gemini-4-hydrogen requires ThinkingLevel.LOW (MINIMAL throws HTTP 400).
+        createModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.LOW)
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -85,9 +93,9 @@ class AiTutorService {
         return false
     }
 
-    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
+    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel, String) -> T): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel, PRIMARY_MODEL_NAME) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
@@ -99,7 +107,7 @@ class AiTutorService {
             }
             Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel, FALLBACK_MODEL_NAME) }
     }
 
     suspend fun streamChatReply(
@@ -107,7 +115,7 @@ class AiTutorService {
         userMessage: String,
         onChunk: (accumulatedText: String) -> Unit,
     ): String {
-        return runWithFallback { model ->
+        return runWithFallback { model, _ ->
             val chat = model.startChat(history = history)
             val buffer = StringBuilder()
             chat.sendMessageStream(userMessage).collect { chunk ->
@@ -124,8 +132,8 @@ class AiTutorService {
     suspend fun streamQuestionExplanation(
         prompt: String,
         onChunk: (accumulatedText: String) -> Unit,
-    ): String {
-        return runWithFallback { model ->
+    ): AiTextResult {
+        return runWithFallback { model, modelName ->
             val buffer = StringBuilder()
             model.generateContentStream(prompt).collect { chunk ->
                 val delta = chunk.text
@@ -134,7 +142,7 @@ class AiTutorService {
                     onChunk(buffer.toString())
                 }
             }
-            buffer.toString()
+            AiTextResult(text = buffer.toString(), modelName = modelName)
         }
     }
 }
