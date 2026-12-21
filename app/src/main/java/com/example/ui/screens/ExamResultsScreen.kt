@@ -1,0 +1,702 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.ExamPart
+import com.example.data.ExamQuestion
+import com.example.data.LocalAttemptResult
+import com.example.ui.ExplanationUiState
+import com.example.ui.theme.LocalExamColors
+import com.example.ui.theme.MonoFontFamily
+import kotlin.math.roundToInt
+
+private enum class ReviewFilter(val label: String) {
+    ALL("All"),
+    WRONG("Wrong"),
+    CORRECT("Correct"),
+    SKIPPED("Skipped"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExamResultsScreen(
+    result: LocalAttemptResult,
+    examPart: ExamPart?,
+    nextExam: ExamPart?,
+    isSignedIn: Boolean,
+    isUnlocked: Boolean,
+    syncSaving: Boolean,
+    lastSyncSucceeded: Boolean?,
+    explanations: Map<String, ExplanationUiState>,
+    onRequestExplanation: (question: ExamQuestion, userPick: String?, forceRetry: Boolean) -> Unit,
+    onAskTutor: (question: ExamQuestion, userPick: String?) -> Unit,
+    onBackToExams: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenNextExam: (ExamPart) -> Unit,
+    onOpenSignIn: () -> Unit,
+) {
+    BackHandler(onBack = onBackToExams)
+
+    val percent = if (result.scoredQuestions > 0) {
+        ((result.correctCount.toDouble() / result.scoredQuestions.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+    } else 0
+
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { started = true }
+    val sweep by animateFloatAsState(
+        targetValue = if (started) (percent / 100f) * 360f else 0f,
+        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        label = "score_arc",
+    )
+
+    var filter by remember { mutableStateOf(ReviewFilter.ALL) }
+    val reviewItems = remember(examPart, result, filter) {
+        val qs = examPart?.questions.orEmpty()
+        qs.filter { q ->
+            val picked = result.selectedAnswers[q.number]
+            when (filter) {
+                ReviewFilter.ALL -> true
+                ReviewFilter.CORRECT -> !picked.isNullOrBlank() && picked.equals(q.correctAnswer, true)
+                ReviewFilter.WRONG -> !picked.isNullOrBlank() && !picked.equals(q.correctAnswer, true)
+                ReviewFilter.SKIPPED -> picked.isNullOrBlank()
+            }
+        }
+    }
+
+    val mins = result.durationSeconds / 60
+    val secs = result.durationSeconds % 60
+    val timeLabel = "${mins}m ${secs.toString().padStart(2, '0')}s"
+
+    val gradeLabel = when {
+        percent >= 85 -> "Outstanding Mastery"
+        percent >= 70 -> "Strong Performance"
+        percent >= 50 -> "Good Progress"
+        else -> "Keep Practicing"
+    }
+    val examColors = LocalExamColors.current
+    val gaugeColor = when {
+        percent >= 70 -> examColors.correct
+        percent >= 50 -> MaterialTheme.colorScheme.primary
+        else -> examColors.wrong
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Exam Results", style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onBackToExams, modifier = Modifier.testTag("results_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to exams")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 620.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Hero score card
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text(
+                                text = result.examTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            Box(modifier = Modifier.size(148.dp), contentAlignment = Alignment.Center) {
+                                val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+                                    drawArc(
+                                        color = trackColor,
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        style = stroke,
+                                    )
+                                    drawArc(
+                                        color = gaugeColor,
+                                        startAngle = -90f,
+                                        sweepAngle = sweep,
+                                        useCenter = false,
+                                        style = stroke,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "$percent%",
+                                        style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFontFamily),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "${result.correctCount}/${result.scoredQuestions}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = gradeLabel,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = gaugeColor,
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                MetricPill("Correct", "${result.correctCount}", examColors.correct, examColors.correctBg, Modifier.weight(1f))
+                                MetricPill("Wrong", "${result.wrongCount}", examColors.wrong, examColors.wrongBg, Modifier.weight(1f))
+                                MetricPill("Skipped", "${result.skippedCount}", examColors.skipped, examColors.skippedBg, Modifier.weight(1f))
+                            }
+
+                            Text(
+                                text = "Completed in $timeLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            // Cloud sync status or registration prompt
+                            if (isUnlocked) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (lastSyncSucceeded == true) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
+                                        contentDescription = null,
+                                        tint = if (lastSyncSucceeded == true) examColors.correct else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = when {
+                                            isSignedIn && syncSaving -> "Saving score to your account..."
+                                            isSignedIn && lastSyncSucceeded == true -> "Score & progress synced to cloud"
+                                            isSignedIn -> "Saved on this device"
+                                            else -> "Saved offline on this device"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                                        Text(
+                                            text = "Register to save your score and unlock all remaining exams.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = onOpenSignIn) {
+                                            Text("Register")
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Primary CTAs
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onRetry,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("results_retry_button"),
+                                ) {
+                                    Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Retry")
+                                }
+                                if (nextExam != null) {
+                                    Button(
+                                        onClick = { onOpenNextExam(nextExam) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("results_next_exam_button"),
+                                    ) {
+                                        Text(if (isUnlocked || nextExam.isFree) "Next Exam" else "Unlock Next")
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = onBackToExams,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    ) {
+                                        Text("All Exams")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Review section header
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Answer Key & AI Explanations",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "Wrong & skipped answers are explained automatically. Tap Explain on any correct answer to learn more.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(ReviewFilter.entries) { f ->
+                                val count = when (f) {
+                                    ReviewFilter.ALL -> examPart?.questions?.size ?: 0
+                                    ReviewFilter.WRONG -> result.wrongCount
+                                    ReviewFilter.CORRECT -> result.correctCount
+                                    ReviewFilter.SKIPPED -> result.skippedCount
+                                }
+                                FilterChip(
+                                    selected = filter == f,
+                                    onClick = { filter = f },
+                                    label = { Text("${f.label} ($count)") },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("results_filter_${f.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (reviewItems.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "No questions in this category.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp),
+                            )
+                        }
+                    }
+                } else {
+                    items(reviewItems, key = { it.number }) { q ->
+                        val userPick = result.selectedAnswers[q.number]
+                        val expKey = "${result.examId}_q${q.number}"
+                        ReviewQuestionCard(
+                            examId = result.examId,
+                            question = q,
+                            userPick = userPick,
+                            explanationState = explanations[expKey] ?: ExplanationUiState.Idle,
+                            onRequestExplanation = { forceRetry ->
+                                onRequestExplanation(q, userPick, forceRetry)
+                            },
+                            onAskTutor = { onAskTutor(q, userPick) },
+                        )
+                    }
+                }
+
+                item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricPill(
+    label: String,
+    value: String,
+    fg: Color,
+    bg: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily, fontWeight = FontWeight.Bold),
+                color = fg,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = fg.copy(alpha = 0.9f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewQuestionCard(
+    examId: String,
+    question: ExamQuestion,
+    userPick: String?,
+    explanationState: ExplanationUiState,
+    onRequestExplanation: (forceRetry: Boolean) -> Unit,
+    onAskTutor: () -> Unit,
+) {
+    val examColors = LocalExamColors.current
+    val isCorrect = !userPick.isNullOrBlank() && userPick.equals(question.correctAnswer, true)
+    val isSkipped = userPick.isNullOrBlank()
+    val statusColor = when {
+        isCorrect -> examColors.correct
+        isSkipped -> examColors.skipped
+        else -> examColors.wrong
+    }
+    val statusIcon = when {
+        isCorrect -> Icons.Rounded.CheckCircle
+        isSkipped -> Icons.Rounded.RemoveCircleOutline
+        else -> Icons.Rounded.Cancel
+    }
+    val statusLabel = when {
+        isCorrect -> "Question ${question.number} • Correct"
+        isSkipped -> "Question ${question.number} • Skipped"
+        else -> "Question ${question.number} • Wrong"
+    }
+    val correctOptionText = question.options.firstOrNull { it.label.equals(question.correctAnswer, true) }?.text.orEmpty()
+    val userOptionText = question.options.firstOrNull { it.label.equals(userPick, true) }?.text.orEmpty()
+
+    // Automatically generate AI explanation ONLY for wrong or skipped answers after exam completion
+    LaunchedEffect(examId, question.number, isCorrect) {
+        if (!isCorrect && question.correctAnswer.isNotBlank() && explanationState is ExplanationUiState.Idle) {
+            onRequestExplanation(false)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(20.dp))
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = statusColor,
+                )
+            }
+            Text(
+                text = question.prompt,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!isSkipped && !isCorrect) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = examColors.wrongBg,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Your pick ($userPick): $userOptionText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = examColors.wrong,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = examColors.correctBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Official answer (${question.correctAnswer}): $correctOptionText",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = examColors.correct,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+
+            // AI Explanation Box (auto for wrong/skipped, on-click for correct)
+            when (explanationState) {
+                ExplanationUiState.Idle -> {
+                    // Correct answers wait for the student to tap Explain
+                    if (isCorrect) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = { onRequestExplanation(false) },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("explain_button_q${question.number}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Explain")
+                            }
+                            TextButton(
+                                onClick = onAskTutor,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ask_tutor_q${question.number}"),
+                            ) {
+                                Text("Ask Tutor")
+                            }
+                        }
+                    }
+                }
+
+                ExplanationUiState.Loading -> {
+                    AiExplanationContainer(isError = false) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Generating AI explanation...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                is ExplanationUiState.Streaming -> {
+                    AiExplanationContainer(isError = false) {
+                        Text(
+                            text = explanationState.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                is ExplanationUiState.Success -> {
+                    AiExplanationContainer(isError = false) {
+                        Text(
+                            text = explanationState.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                onClick = onAskTutor,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ask_tutor_q${question.number}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text("Ask Follow-Up")
+                            }
+                        }
+                    }
+                }
+
+                is ExplanationUiState.Error -> {
+                    AiExplanationContainer(isError = true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = examColors.wrong,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = explanationState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = examColors.wrong,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { onRequestExplanation(true) },
+                                modifier = Modifier.testTag("retry_explain_q${question.number}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Retry explanation",
+                                    tint = examColors.wrong,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiExplanationContainer(
+    isError: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val examColors = LocalExamColors.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isError) examColors.wrongBg else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isError) examColors.wrong.copy(alpha = 0.35f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = if (isError) examColors.wrong else MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = if (isError) "AI Explanation Unavailable" else "AI Tutor Explanation",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isError) examColors.wrong else MaterialTheme.colorScheme.secondary,
+                )
+            }
+            content()
+        }
+    }
+}

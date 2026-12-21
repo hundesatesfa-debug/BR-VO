@@ -1,0 +1,6 @@
+{
+  "name": "BR@VO",
+  "description": "Grade 12 Natural & Social Science digital exam prep with interactive Physics exams, AI Tutor, instant grading, and progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "A completed digital exam attempt recorded for an authenticated student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "examId": {
+          "type": "string",
+          "description": "Identifier of the exam part (e.g. physics_exam_1)."
+        },
+        "examTitle": {
+          "type": "string",
+          "description": "Display title of the exam part."
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Subject identifier (e.g. physics)."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Number of correct answers."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of scored questions in the exam."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Count of correctly answered questions."
+        },
+        "wrongCount": {
+          "type": "integer",
+          "description": "Count of incorrectly answered questions."
+        },
+        "skippedCount": {
+          "type": "integer",
+          "description": "Count of unanswered questions."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Time spent completing the exam in seconds."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp() when attempt was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp() on last update."
+        }
+      },
+      "required": [
+        "userId",
+        "examId",
+        "examTitle",
+        "subjectId",
+        "score",
+        "totalQuestions",
+        "correctCount",
+        "wrongCount",
+        "skippedCount",
+        "durationSeconds",
+        "completedAt",
+        "updatedAt"
+      ]
+    },
+    "ExamProgress": {
+      "title": "ExamProgress",
+      "description": "Aggregated best score and attempt count per exam part for an authenticated student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "examId": {
+          "type": "string",
+          "description": "Identifier of the exam part."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest number of correct answers achieved."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total scored questions in the exam."
+        },
+        "bestPercent": {
+          "type": "integer",
+          "description": "Highest percentage achieved (0-100)."
+        },
+        "attemptsCount": {
+          "type": "integer",
+          "description": "Total number of completed attempts."
+        },
+        "lastScore": {
+          "type": "integer",
+          "description": "Most recent score achieved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "examId",
+        "bestScore",
+        "totalQuestions",
+        "bestPercent",
+        "attemptsCount",
+        "lastScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookmarkedQuestion": {
+      "title": "BookmarkedQuestion",
+      "description": "A Physics question bookmarked by an authenticated student for later revision.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "examId": {
+          "type": "string",
+          "description": "Identifier of the exam part containing the question."
+        },
+        "examTitle": {
+          "type": "string",
+          "description": "Display title of the exam part."
+        },
+        "questionNumber": {
+          "type": "integer",
+          "description": "1-based question number within the exam part."
+        },
+        "questionPreview": {
+          "type": "string",
+          "description": "Short text preview of the question prompt."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "examId",
+        "examTitle",
+        "questionNumber",
+        "questionPreview",
+        "createdAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student registration profile linked to an authenticated Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "fullName": { "type": "string", "description": "Student full name." },
+        "phoneNumber": { "type": "string", "description": "Student phone number." },
+        "stream": { "type": "string", "description": "Academic stream: natural or social." },
+        "grade": { "type": "integer", "description": "Grade level (9, 10, 11, or 12)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "fullName", "phoneNumber", "stream", "grade", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user student registration profile isolated by Firebase Auth UID."
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Per-user exam attempt history isolated by Firebase Auth UID."
+    },
+    "/users/{userId}/progress/{examId}": {
+      "schema": { "$ref": "#/entities/ExamProgress" },
+      "description": "Per-user aggregated exam progress and best scores."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BookmarkedQuestion" },
+      "description": "Per-user saved question bookmarks for quick review."
+    }
+  }
+}

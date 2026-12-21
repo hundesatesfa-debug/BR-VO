@@ -1,0 +1,301 @@
+package com.example.data
+
+import android.content.Context
+import com.example.R
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import kotlin.math.roundToInt
+
+class ProgressRepository(private val db: FirebaseFirestore) {
+
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private val auth = Firebase.auth
+
+    private fun requireUserId(): String {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            throw IllegalStateException("Please sign in with Google to sync exam progress.")
+        }
+        return uid
+    }
+
+    fun observeAttempts(expectedUid: String): Flow<List<ExamAttemptRecord>> = flow {
+        val uid = expectedUid.takeIf { it.isNotBlank() && auth.currentUser?.uid == it } ?: return@flow
+        val path = "users/$uid/attempts"
+        emitAll(
+            db.collection("users").document(uid).collection("attempts")
+                .orderBy("completedAt", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        ExamAttemptRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeProgress(expectedUid: String): Flow<List<ExamProgressRecord>> = flow {
+        val uid = expectedUid.takeIf { it.isNotBlank() && auth.currentUser?.uid == it } ?: return@flow
+        val path = "users/$uid/progress"
+        emitAll(
+            db.collection("users").document(uid).collection("progress")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        ExamProgressRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeBookmarks(expectedUid: String): Flow<List<BookmarkRecord>> = flow {
+        val uid = expectedUid.takeIf { it.isNotBlank() && auth.currentUser?.uid == it } ?: return@flow
+        val path = "users/$uid/bookmarks"
+        emitAll(
+            db.collection("users").document(uid).collection("bookmarks")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        BookmarkRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun saveAttemptAndProgress(result: LocalAttemptResult): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/attempts"
+        return try {
+            val uid = requireUserId()
+            val safeTotal = result.scoredQuestions.coerceIn(1, 200)
+            val safeScore = result.correctCount.coerceIn(0, safeTotal)
+            val safeWrong = result.wrongCount.coerceIn(0, 200)
+            val safeSkipped = result.skippedCount.coerceIn(0, 200)
+            val safeDuration = result.durationSeconds.coerceIn(0, 86400)
+            val safeExamId = result.examId.take(64)
+            val safeTitle = result.examTitle.take(120)
+
+            val attemptRef = db.collection("users").document(uid).collection("attempts").document()
+            docPath = attemptRef.path
+            val inferredSubjectId = when {
+                safeExamId.startsWith("bio_") -> "biology"
+                safeExamId.startsWith("geo_") -> "geography"
+                else -> "physics"
+            }
+            val attemptPayload = mapOf(
+                "userId" to uid,
+                "examId" to safeExamId,
+                "examTitle" to safeTitle,
+                "subjectId" to inferredSubjectId,
+                "score" to safeScore,
+                "totalQuestions" to safeTotal,
+                "correctCount" to safeScore,
+                "wrongCount" to safeWrong,
+                "skippedCount" to safeSkipped,
+                "durationSeconds" to safeDuration,
+                "completedAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            attemptRef.set(attemptPayload).await()
+
+            val progressRef = db.collection("users").document(uid).collection("progress").document(safeExamId)
+            docPath = progressRef.path
+            val existing = progressRef.get().await()
+            val percent = ((safeScore.toDouble() / safeTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+
+            if (!existing.exists()) {
+                val createProgress = mapOf(
+                    "userId" to uid,
+                    "examId" to safeExamId,
+                    "bestScore" to safeScore,
+                    "totalQuestions" to safeTotal,
+                    "bestPercent" to percent,
+                    "attemptsCount" to 1,
+                    "lastScore" to safeScore,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                progressRef.set(createProgress).await()
+            } else {
+                val prevBest = (existing.get("bestScore") as? Number)?.toInt() ?: 0
+                val prevBestPercent = (existing.get("bestPercent") as? Number)?.toInt() ?: 0
+                val prevAttempts = (existing.get("attemptsCount") as? Number)?.toInt() ?: 0
+                val newBest = maxOf(prevBest, safeScore).coerceAtMost(safeTotal)
+                val newBestPercent = maxOf(prevBestPercent, percent).coerceIn(0, 100)
+                val updateProgress = mapOf(
+                    "bestScore" to newBest,
+                    "totalQuestions" to safeTotal,
+                    "bestPercent" to newBestPercent,
+                    "attemptsCount" to (prevAttempts + 1).coerceAtMost(10000),
+                    "lastScore" to safeScore,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                progressRef.update(updateProgress).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleBookmark(
+        examId: String,
+        examTitle: String,
+        questionNumber: Int,
+        questionPreview: String,
+        currentlyBookmarked: Boolean,
+    ): Result<Unit> {
+        val bookmarkId = "${examId.take(48)}_q$questionNumber"
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/bookmarks/$bookmarkId"
+        return try {
+            val uid = requireUserId()
+            val bmRef = db.collection("users").document(uid).collection("bookmarks").document(bookmarkId)
+            docPath = bmRef.path
+            if (currentlyBookmarked) {
+                bmRef.delete().await()
+            } else {
+                val payload = mapOf(
+                    "userId" to uid,
+                    "examId" to examId.take(64),
+                    "examTitle" to examTitle.take(120),
+                    "questionNumber" to questionNumber.coerceIn(1, 200),
+                    "questionPreview" to questionPreview.trim().ifEmpty { "Physics question #$questionNumber" }.take(240),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                )
+                bmRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (currentlyBookmarked) OperationType.DELETE else OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeUserProfile(expectedUid: String): Flow<StudentProfileRecord?> = flow {
+        val uid = expectedUid.takeIf { it.isNotBlank() && auth.currentUser?.uid == it } ?: return@flow
+        val path = "users/$uid"
+        emitAll(
+            db.collection("users").document(uid)
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) null
+                    else snapshot.toObject(
+                        StudentProfileRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.GET, path)
+                    }
+                    throw error
+                },
+        )
+    }
+
+    suspend fun saveUserProfile(profile: StudentProfile): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid)
+            docPath = ref.path
+            val safeName = profile.fullName.trim().take(100)
+            val safePhone = profile.phoneNumber.trim().take(25)
+            val safeStream = if (profile.stream == StreamType.SOCIAL) "social" else "natural"
+            val safeGrade = profile.grade.coerceIn(9, 12)
+            val existing = ref.get().await()
+            if (!existing.exists()) {
+                val payload = mapOf(
+                    "userId" to uid,
+                    "fullName" to safeName,
+                    "phoneNumber" to safePhone,
+                    "stream" to safeStream,
+                    "grade" to safeGrade,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                ref.set(payload).await()
+            } else {
+                val updatePayload = mapOf(
+                    "fullName" to safeName,
+                    "phoneNumber" to safePhone,
+                    "stream" to safeStream,
+                    "grade" to safeGrade,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                ref.update(updatePayload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+}

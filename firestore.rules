@@ -1,0 +1,204 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation blueprint: ExamAttempt
+    function isValidExamAttempt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 64 &&
+             data.examId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
+             data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 40 &&
+             data.score is int && data.score >= 0 && data.score <= 200 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200 &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 200 &&
+             data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= 200 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.score <= data.totalQuestions &&
+             data.completedAt is timestamp && data.completedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation blueprint: ExamProgress
+    function isValidExamProgress(data, userId, examId) {
+      return data.userId is string && data.userId == userId &&
+             data.examId is string && data.examId == examId &&
+             data.examId.size() >= 1 && data.examId.size() <= 64 &&
+             data.examId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 200 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+             data.bestPercent is int && data.bestPercent >= 0 && data.bestPercent <= 100 &&
+             data.attemptsCount is int && data.attemptsCount >= 1 && data.attemptsCount <= 10000 &&
+             data.lastScore is int && data.lastScore >= 0 && data.lastScore <= 200 &&
+             data.bestScore <= data.totalQuestions &&
+             data.lastScore <= data.totalQuestions &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation blueprint: BookmarkedQuestion
+    function isValidBookmark(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 64 &&
+             data.examId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
+             data.questionNumber is int && data.questionNumber >= 1 && data.questionNumber <= 200 &&
+             data.questionPreview is string && data.questionPreview.size() >= 1 && data.questionPreview.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 25 &&
+             data.phoneNumber.matches('^[+0-9 ()\\-]+$') &&
+             data.stream is string && (data.stream == 'natural' || data.stream == 'social') &&
+             data.grade is int && data.grade >= 9 && data.grade <= 12 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // User-scoped student registration profile
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'fullName', 'phoneNumber', 'stream', 'grade',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'fullName', 'phoneNumber', 'stream', 'grade',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'fullName', 'phoneNumber', 'stream', 'grade', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // User-scoped exam attempts
+    match /users/{userId}/attempts/{attemptId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(attemptId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(attemptId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'examId', 'examTitle', 'subjectId',
+                         'score', 'totalQuestions', 'correctCount',
+                         'wrongCount', 'skippedCount', 'durationSeconds',
+                         'completedAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'examId', 'examTitle', 'subjectId',
+                         'score', 'totalQuestions', 'correctCount',
+                         'wrongCount', 'skippedCount', 'durationSeconds',
+                         'completedAt', 'updatedAt'
+                       ]) &&
+                       isValidExamAttempt(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(attemptId) &&
+                       isValidExamAttempt(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().examId == existing().examId &&
+                       incoming().completedAt == existing().completedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'score', 'correctCount', 'wrongCount', 'skippedCount',
+                         'durationSeconds', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(attemptId);
+    }
+
+    // User-scoped per-exam progress summaries
+    match /users/{userId}/progress/{examId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(examId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(examId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'examId', 'bestScore', 'totalQuestions',
+                         'bestPercent', 'attemptsCount', 'lastScore',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'examId', 'bestScore', 'totalQuestions',
+                         'bestPercent', 'attemptsCount', 'lastScore',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidExamProgress(incoming(), userId, examId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(examId) &&
+                       isValidExamProgress(incoming(), userId, examId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().examId == existing().examId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'bestScore', 'totalQuestions', 'bestPercent',
+                         'attemptsCount', 'lastScore', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(examId);
+    }
+
+    // User-scoped question bookmarks
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(bookmarkId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(bookmarkId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'examId', 'examTitle',
+                         'questionNumber', 'questionPreview', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'examId', 'examTitle',
+                         'questionNumber', 'questionPreview', 'createdAt'
+                       ]) &&
+                       isValidBookmark(incoming(), userId);
+
+      allow delete: if isOwner(userId) && isValidId(bookmarkId);
+    }
+  }
+}

@@ -1,0 +1,71 @@
+package com.example.data
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+@Keep
+@IgnoreExtraProperties
+data class ExamAttemptRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val examId: String = "",
+    val examTitle: String = "",
+    val subjectId: String = "physics",
+    val score: Long = 0L,
+    val totalQuestions: Long = 0L,
+    val correctCount: Long = 0L,
+    val wrongCount: Long = 0L,
+    val skippedCount: Long = 0L,
+    val durationSeconds: Long = 0L,
+    @ServerTimestamp val completedAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ExamProgressRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val examId: String = "",
+    val bestScore: Long = 0L,
+    val totalQuestions: Long = 0L,
+    val bestPercent: Long = 0L,
+    val attemptsCount: Long = 0L,
+    val lastScore: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class BookmarkRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val examId: String = "",
+    val examTitle: String = "",
+    val questionNumber: Long = 0L,
+    val questionPreview: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class StudentProfileRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val fullName: String = "",
+    val phoneNumber: String = "",
+    val stream: String = StreamType.NATURAL.id,
+    val grade: Long = 12L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}

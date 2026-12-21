@@ -1,0 +1,750 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.BookmarkRecord
+import com.example.data.ExamAssetLoader
+import com.example.data.ExamAttemptRecord
+import com.example.data.ExamPart
+import com.example.data.ExamProgressRecord
+import com.example.data.LocalAttemptResult
+import com.example.data.ProgressRepository
+import com.example.data.StreamType
+import com.example.data.StudentProfile
+import com.example.data.StudentProfileStore
+import com.example.data.ThemeMode
+import com.example.data.UiState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface AppScreen {
+    data object Home : AppScreen
+    data class Subjects(val stream: StreamType) : AppScreen
+    data object ExamParts : AppScreen
+    data class DigitalExam(val examId: String, val practiceMode: Boolean) : AppScreen
+    data class Results(val result: LocalAttemptResult) : AppScreen
+    data object AiTutor : AppScreen
+    data object Bookmarks : AppScreen
+}
+
+data class ActiveExamState(
+    val exam: ExamPart,
+    val practiceMode: Boolean,
+    val currentQuestionIndex: Int = 0,
+    val selectedAnswers: Map<Int, String> = emptyMap(),
+    val elapsedSeconds: Int = 0,
+    val isSubmitting: Boolean = false,
+) {
+    val totalSeconds: Int get() = (exam.durationMinutes * 60).coerceAtLeast(60)
+    val remainingSeconds: Int get() = (totalSeconds - elapsedSeconds).coerceAtLeast(0)
+}
+
+data class MainUiState(
+    val currentScreen: AppScreen = AppScreen.Home,
+    val backStack: List<AppScreen> = emptyList(),
+    val examParts: List<ExamPart> = emptyList(),
+    val isLoadingExams: Boolean = true,
+    val examLoadError: String? = null,
+    val geographyExamParts: List<ExamPart> = emptyList(),
+    val isLoadingGeography: Boolean = true,
+    val geographyLoadError: String? = null,
+    val biologyExamParts: List<ExamPart> = emptyList(),
+    val isLoadingBiology: Boolean = true,
+    val biologyLoadError: String? = null,
+    val selectedSubjectId: String = "physics",
+    val activeExam: ActiveExamState? = null,
+    val localProfile: StudentProfile? = null,
+    val userId: String? = null,
+    val userDisplayName: String? = null,
+    val userEmail: String? = null,
+    val userPhotoUrl: String? = null,
+    val attemptsState: UiState<List<ExamAttemptRecord>> = UiState.Success(emptyList()),
+    val progressMap: Map<String, ExamProgressRecord> = emptyMap(),
+    val bookmarksState: UiState<List<BookmarkRecord>> = UiState.Success(emptyList()),
+    val unlockSheetExamTitle: String? = null,
+    val showUnlockSheet: Boolean = false,
+    val showEditProfileSheet: Boolean = false,
+    val authErrorMessage: String? = null,
+    val statusMessage: String? = null,
+    val syncSaving: Boolean = false,
+    val lastSyncSucceeded: Boolean? = null,
+    val pendingOpenExamIdAfterAuth: String? = null,
+    val modePickerExam: ExamPart? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+) {
+    val isSignedIn: Boolean get() = !userId.isNullOrBlank()
+    val isRegistered: Boolean get() = localProfile != null
+    /** Exams beyond Part 1 unlock once the student registers their info OR signs in with Google. */
+    val isUnlocked: Boolean get() = isRegistered || isSignedIn
+    val allExamParts: List<ExamPart> get() = examParts + biologyExamParts + geographyExamParts
+    val currentSubjectExamParts: List<ExamPart>
+        get() = when (selectedSubjectId) {
+            "geography" -> geographyExamParts
+            "biology" -> biologyExamParts
+            else -> examParts
+        }
+    val currentSubjectLoading: Boolean
+        get() = when (selectedSubjectId) {
+            "geography" -> isLoadingGeography
+            "biology" -> isLoadingBiology
+            else -> isLoadingExams
+        }
+    val currentSubjectError: String?
+        get() = when (selectedSubjectId) {
+            "geography" -> geographyLoadError
+            "biology" -> biologyLoadError
+            else -> examLoadError
+        }
+    val displayStudentName: String?
+        get() = localProfile?.fullName?.takeIf { it.isNotBlank() } ?: userDisplayName
+    val bookmarkedKeys: Set<String>
+        get() = when (val st = bookmarksState) {
+            is UiState.Success -> st.data.map { "${it.examId}_q${it.questionNumber}" }.toSet()
+            else -> emptySet()
+        }
+}
+
+class ExamViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = ProgressRepository(application)
+    private val localStore = StudentProfileStore(application)
+
+    private val _uiState = MutableStateFlow(MainUiState())
+    val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    private var attemptsJob: Job? = null
+    private var progressJob: Job? = null
+    private var bookmarksJob: Job? = null
+    private var profileJob: Job? = null
+    private var timerJob: Job? = null
+
+    init {
+        loadLocalState()
+        loadExamCatalog()
+    }
+
+    private fun loadLocalState() {
+        val profile = localStore.loadProfile()
+        _uiState.update {
+            it.copy(
+                localProfile = profile,
+                themeMode = localStore.loadThemeMode(),
+                attemptsState = UiState.Success(localStore.loadAttempts()),
+                progressMap = localStore.loadProgress(),
+                bookmarksState = UiState.Success(localStore.loadBookmarks()),
+            )
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        localStore.saveThemeMode(mode)
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun toggleDarkMode(currentlyDark: Boolean) {
+        setThemeMode(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
+    }
+
+    private fun loadExamCatalog() {
+        viewModelScope.launch {
+            try {
+                val parts = ExamAssetLoader.loadPhysicsExams(getApplication())
+                _uiState.update {
+                    it.copy(examParts = parts, isLoadingExams = false, examLoadError = null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingExams = false,
+                        examLoadError = e.localizedMessage ?: "Failed to load Physics exams.",
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val geoParts = ExamAssetLoader.loadGeographyExams(getApplication())
+                _uiState.update {
+                    it.copy(
+                        geographyExamParts = geoParts,
+                        isLoadingGeography = false,
+                        geographyLoadError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingGeography = false,
+                        geographyLoadError = e.localizedMessage ?: "Failed to load Geography exams.",
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val bioParts = ExamAssetLoader.loadBiologyExams(getApplication())
+                _uiState.update {
+                    it.copy(
+                        biologyExamParts = bioParts,
+                        isLoadingBiology = false,
+                        biologyLoadError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingBiology = false,
+                        biologyLoadError = e.localizedMessage ?: "Failed to load Biology exams.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun openSubject(subjectId: String, clearResultsFromStack: Boolean = false) {
+        _uiState.update { st ->
+            val target = AppScreen.ExamParts
+            val baseStack = if (clearResultsFromStack) {
+                st.backStack.filterNot { it is AppScreen.Results || it is AppScreen.DigitalExam || it == target }
+            } else if (st.currentScreen == target) {
+                st.backStack
+            } else {
+                st.backStack + st.currentScreen
+            }
+            st.copy(
+                selectedSubjectId = subjectId,
+                backStack = baseStack,
+                currentScreen = target,
+            )
+        }
+    }
+
+    fun registerStudentProfile(profile: StudentProfile) {
+        localStore.saveProfile(profile)
+        val pendingId = _uiState.value.pendingOpenExamIdAfterAuth
+        val pendingExam = pendingId?.let { id -> _uiState.value.allExamParts.firstOrNull { it.id == id } }
+        val wasEdit = _uiState.value.showEditProfileSheet
+
+        _uiState.update {
+            it.copy(
+                localProfile = profile,
+                showUnlockSheet = false,
+                showEditProfileSheet = false,
+                pendingOpenExamIdAfterAuth = null,
+                modePickerExam = pendingExam ?: it.modePickerExam,
+                statusMessage = if (wasEdit) {
+                    "Profile updated."
+                } else {
+                    "Welcome, ${profile.fullName.substringBefore(" ")}! All Physics, Biology & Geography exams are unlocked."
+                },
+            )
+        }
+
+        // If already signed in with Google, sync profile to Firestore too
+        if (_uiState.value.isSignedIn) {
+            viewModelScope.launch {
+                repository.saveUserProfile(profile)
+            }
+        }
+    }
+
+    fun clearLocalProfileAndSignOutState() {
+        localStore.clearProfile()
+        _uiState.update {
+            it.copy(
+                localProfile = null,
+                showEditProfileSheet = false,
+                statusMessage = "Signed out of student profile.",
+            )
+        }
+    }
+
+    fun syncAuthState(
+        uid: String?,
+        displayName: String?,
+        email: String?,
+        photoUrl: String?,
+    ) {
+        val current = _uiState.value.userId
+        if (uid.isNullOrBlank()) {
+            detachUser()
+            return
+        }
+        if (current == uid && attemptsJob?.isActive == true) {
+            return
+        }
+        detachUser()
+        _uiState.update {
+            it.copy(
+                userId = uid,
+                userDisplayName = displayName,
+                userEmail = email,
+                userPhotoUrl = photoUrl,
+                attemptsState = UiState.Loading,
+                bookmarksState = UiState.Loading,
+                showUnlockSheet = false,
+                showEditProfileSheet = false,
+                authErrorMessage = null,
+            )
+        }
+        attachUserListeners(uid)
+
+        val pendingId = _uiState.value.pendingOpenExamIdAfterAuth
+        if (pendingId != null) {
+            val part = _uiState.value.allExamParts.firstOrNull { it.id == pendingId }
+            _uiState.update {
+                it.copy(
+                    pendingOpenExamIdAfterAuth = null,
+                    modePickerExam = part,
+                    statusMessage = "Signed in with Google! Cloud sync active.",
+                )
+            }
+        }
+    }
+
+    private fun attachUserListeners(uid: String) {
+        profileJob = viewModelScope.launch {
+            var syncedOnce = false
+            repository.observeUserProfile(uid)
+                .catch { error ->
+                    val fs = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fs == null && error is CancellationException) throw error
+                }
+                .collect { remote ->
+                    if (remote != null) {
+                        val stream = if (remote.stream == StreamType.SOCIAL.id) StreamType.SOCIAL else StreamType.NATURAL
+                        val local = StudentProfile(
+                            fullName = remote.fullName,
+                            phoneNumber = remote.phoneNumber,
+                            stream = stream,
+                            grade = remote.grade.toInt().coerceIn(9, 12),
+                        )
+                        localStore.saveProfile(local)
+                        _uiState.update { it.copy(localProfile = local) }
+                    } else if (!syncedOnce) {
+                        syncedOnce = true
+                        val existingLocal = _uiState.value.localProfile
+                        if (existingLocal != null) {
+                            repository.saveUserProfile(existingLocal)
+                        }
+                    }
+                }
+        }
+
+        attemptsJob = viewModelScope.launch {
+            repository.observeAttempts(uid)
+                .catch { error ->
+                    val fs = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fs == null && error is CancellationException) throw error
+                    if (Firebase.auth.currentUser?.uid == uid) {
+                        _uiState.update {
+                            it.copy(
+                                attemptsState = UiState.Error(
+                                    fs?.localizedMessage ?: error.localizedMessage ?: "Could not load attempt history.",
+                                ),
+                            )
+                        }
+                    }
+                }
+                .collect { list ->
+                    _uiState.update { it.copy(attemptsState = UiState.Success(list)) }
+                }
+        }
+
+        progressJob = viewModelScope.launch {
+            repository.observeProgress(uid)
+                .catch { error ->
+                    val fs = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fs == null && error is CancellationException) throw error
+                }
+                .collect { list ->
+                    _uiState.update { st -> st.copy(progressMap = list.associateBy { it.examId }) }
+                }
+        }
+
+        bookmarksJob = viewModelScope.launch {
+            repository.observeBookmarks(uid)
+                .catch { error ->
+                    val fs = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fs == null && error is CancellationException) throw error
+                    if (Firebase.auth.currentUser?.uid == uid) {
+                        _uiState.update {
+                            it.copy(
+                                bookmarksState = UiState.Error(
+                                    fs?.localizedMessage ?: error.localizedMessage ?: "Could not load bookmarks.",
+                                ),
+                            )
+                        }
+                    }
+                }
+                .collect { list ->
+                    _uiState.update { it.copy(bookmarksState = UiState.Success(list)) }
+                }
+        }
+    }
+
+    fun detachUser() {
+        profileJob?.cancel()
+        attemptsJob?.cancel()
+        progressJob?.cancel()
+        bookmarksJob?.cancel()
+        profileJob = null
+        attemptsJob = null
+        progressJob = null
+        bookmarksJob = null
+        _uiState.update {
+            it.copy(
+                userId = null,
+                userDisplayName = null,
+                userEmail = null,
+                userPhotoUrl = null,
+                attemptsState = UiState.Success(localStore.loadAttempts()),
+                progressMap = localStore.loadProgress(),
+                bookmarksState = UiState.Success(localStore.loadBookmarks()),
+                pendingOpenExamIdAfterAuth = null,
+                lastSyncSucceeded = null,
+            )
+        }
+    }
+
+    fun navigateTo(screen: AppScreen) {
+        _uiState.update { st ->
+            if (st.currentScreen == screen) return@update st
+            st.copy(
+                backStack = st.backStack + st.currentScreen,
+                currentScreen = screen,
+            )
+        }
+    }
+
+    fun switchTopTab(target: AppScreen) {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                currentScreen = target,
+                backStack = emptyList(),
+                activeExam = if (target == AppScreen.Home || target == AppScreen.AiTutor || target == AppScreen.Bookmarks) null else it.activeExam,
+            )
+        }
+    }
+
+    fun navigateBack(): Boolean {
+        val current = _uiState.value.currentScreen
+        if (current is AppScreen.DigitalExam) {
+            stopTimer()
+        }
+        val stack = _uiState.value.backStack
+        if (stack.isEmpty()) {
+            if (current != AppScreen.Home) {
+                _uiState.update { it.copy(currentScreen = AppScreen.Home, activeExam = null) }
+                return true
+            }
+            return false
+        }
+        val prev = stack.last()
+        _uiState.update {
+            it.copy(
+                currentScreen = prev,
+                backStack = stack.dropLast(1),
+                activeExam = if (current is AppScreen.DigitalExam) null else it.activeExam,
+            )
+        }
+        return true
+    }
+
+    fun requestOpenExam(exam: ExamPart) {
+        if (!exam.isFree && !_uiState.value.isUnlocked) {
+            _uiState.update {
+                it.copy(
+                    showUnlockSheet = true,
+                    unlockSheetExamTitle = exam.title,
+                    pendingOpenExamIdAfterAuth = exam.id,
+                    authErrorMessage = null,
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(modePickerExam = exam) }
+    }
+
+    fun dismissModePicker() {
+        _uiState.update { it.copy(modePickerExam = null) }
+    }
+
+    fun startExam(exam: ExamPart, practiceMode: Boolean, initialQuestionNumber: Int? = null) {
+        val startIdx = if (initialQuestionNumber != null) {
+            exam.questions.indexOfFirst { it.number == initialQuestionNumber }.coerceAtLeast(0)
+        } else {
+            0
+        }
+        stopTimer()
+        _uiState.update { st ->
+            st.copy(
+                modePickerExam = null,
+                activeExam = ActiveExamState(
+                    exam = exam,
+                    practiceMode = practiceMode,
+                    currentQuestionIndex = startIdx,
+                ),
+                lastSyncSucceeded = null,
+                backStack = st.backStack + st.currentScreen,
+                currentScreen = AppScreen.DigitalExam(exam.id, practiceMode),
+            )
+        }
+        startTimer()
+    }
+
+    fun jumpToBookmarkedQuestion(bookmark: BookmarkRecord) {
+        val exam = _uiState.value.allExamParts.firstOrNull { it.id == bookmark.examId } ?: return
+        if (!exam.isFree && !_uiState.value.isUnlocked) {
+            requestOpenExam(exam)
+            return
+        }
+        startExam(exam, practiceMode = true, initialQuestionNumber = bookmark.questionNumber.toInt())
+    }
+
+    private fun startTimer() {
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val active = _uiState.value.activeExam ?: break
+                if (active.isSubmitting) break
+                val nextElapsed = active.elapsedSeconds + 1
+                _uiState.update { st ->
+                    st.activeExam?.let { cur ->
+                        st.copy(activeExam = cur.copy(elapsedSeconds = nextElapsed))
+                    } ?: st
+                }
+                if (!active.practiceMode && nextElapsed >= active.totalSeconds) {
+                    submitExam()
+                    break
+                }
+            }
+        }
+    }
+
+    private fun stopTimer() {
+        timerJob?.cancel()
+        timerJob = null
+    }
+
+    fun selectAnswer(questionNumber: Int, label: String) {
+        _uiState.update { st ->
+            val cur = st.activeExam ?: return@update st
+            if (cur.practiceMode && cur.selectedAnswers.containsKey(questionNumber)) return@update st
+            st.copy(
+                activeExam = cur.copy(
+                    selectedAnswers = cur.selectedAnswers + (questionNumber to label),
+                ),
+            )
+        }
+    }
+
+    fun goToQuestion(index: Int) {
+        _uiState.update { st ->
+            val cur = st.activeExam ?: return@update st
+            val clamped = index.coerceIn(0, (cur.exam.questions.size - 1).coerceAtLeast(0))
+            st.copy(activeExam = cur.copy(currentQuestionIndex = clamped))
+        }
+    }
+
+    fun submitExam() {
+        val active = _uiState.value.activeExam ?: return
+        if (active.isSubmitting) return
+        stopTimer()
+        _uiState.update { st -> st.copy(activeExam = active.copy(isSubmitting = true)) }
+
+        var correct = 0
+        var wrong = 0
+        var skipped = 0
+        var scored = 0
+
+        active.exam.questions.forEach { q ->
+            if (q.correctAnswer.isNotBlank()) {
+                scored++
+                val picked = active.selectedAnswers[q.number]
+                when {
+                    picked.isNullOrBlank() -> skipped++
+                    picked.equals(q.correctAnswer, ignoreCase = true) -> correct++
+                    else -> wrong++
+                }
+            }
+        }
+
+        val result = LocalAttemptResult(
+            examId = active.exam.id,
+            examTitle = active.exam.title,
+            totalQuestions = active.exam.questions.size,
+            scoredQuestions = scored.coerceAtLeast(1),
+            correctCount = correct,
+            wrongCount = wrong,
+            skippedCount = skipped,
+            durationSeconds = active.elapsedSeconds,
+            selectedAnswers = active.selectedAnswers,
+        )
+
+        val isCloud = _uiState.value.isSignedIn
+        val isLocalRegistered = _uiState.value.isRegistered
+
+        // Always keep offline copy when registered locally
+        if (isLocalRegistered) {
+            localStore.saveAttemptAndProgress(result)
+        }
+
+        _uiState.update { st ->
+            val cleanedStack = st.backStack.filterNot { it is AppScreen.DigitalExam }
+            st.copy(
+                activeExam = null,
+                backStack = cleanedStack,
+                currentScreen = AppScreen.Results(result),
+                attemptsState = if (!isCloud && isLocalRegistered) UiState.Success(localStore.loadAttempts()) else st.attemptsState,
+                progressMap = if (!isCloud && isLocalRegistered) localStore.loadProgress() else st.progressMap,
+                syncSaving = isCloud,
+                lastSyncSucceeded = if (!isCloud && isLocalRegistered) false else null,
+            )
+        }
+
+        if (isCloud) {
+            viewModelScope.launch {
+                val res = repository.saveAttemptAndProgress(result)
+                _uiState.update {
+                    it.copy(
+                        syncSaving = false,
+                        lastSyncSucceeded = res.isSuccess,
+                        statusMessage = if (res.isFailure) {
+                            "Score saved on device. Cloud sync failed — please check connection."
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleBookmark(
+        examId: String,
+        examTitle: String,
+        questionNumber: Int,
+        questionPreview: String,
+    ) {
+        if (!_uiState.value.isUnlocked) {
+            _uiState.update {
+                it.copy(
+                    showUnlockSheet = true,
+                    unlockSheetExamTitle = "Bookmarks & Saved History",
+                    authErrorMessage = null,
+                )
+            }
+            return
+        }
+        val key = "${examId}_q$questionNumber"
+        val currently = _uiState.value.bookmarkedKeys.contains(key)
+
+        if (!_uiState.value.isSignedIn) {
+            val updated = localStore.toggleBookmark(examId, examTitle, questionNumber, questionPreview)
+            _uiState.update { it.copy(bookmarksState = UiState.Success(updated)) }
+            return
+        }
+
+        viewModelScope.launch {
+            val res = repository.toggleBookmark(
+                examId = examId,
+                examTitle = examTitle,
+                questionNumber = questionNumber,
+                questionPreview = questionPreview,
+                currentlyBookmarked = currently,
+            )
+            if (res.isFailure) {
+                _uiState.update {
+                    it.copy(statusMessage = "Unable to update bookmark right now.")
+                }
+            }
+        }
+    }
+
+    fun showSignInSheet(title: String? = null) {
+        _uiState.update {
+            it.copy(
+                showUnlockSheet = true,
+                unlockSheetExamTitle = title,
+                authErrorMessage = null,
+            )
+        }
+    }
+
+    fun dismissUnlockSheet() {
+        _uiState.update {
+            it.copy(
+                showUnlockSheet = false,
+                unlockSheetExamTitle = null,
+                authErrorMessage = null,
+                pendingOpenExamIdAfterAuth = null,
+            )
+        }
+    }
+
+    fun showEditProfileSheet() {
+        _uiState.update { it.copy(showEditProfileSheet = true, authErrorMessage = null) }
+    }
+
+    fun dismissEditProfileSheet() {
+        _uiState.update { it.copy(showEditProfileSheet = false, authErrorMessage = null) }
+    }
+
+    fun setAuthError(message: String) {
+        _uiState.update { it.copy(authErrorMessage = message) }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun getExamPart(examId: String): ExamPart? = _uiState.value.allExamParts.firstOrNull { it.id == examId }
+
+    fun getNextExamAfter(examId: String): ExamPart? {
+        val exam = getExamPart(examId) ?: return null
+        val parts = when (exam.subjectId) {
+            "geography" -> _uiState.value.geographyExamParts
+            "biology" -> _uiState.value.biologyExamParts
+            else -> _uiState.value.examParts
+        }
+        val idx = parts.indexOfFirst { it.id == examId }
+        return if (idx in 0 until parts.lastIndex) parts[idx + 1] else null
+    }
+
+    override fun onCleared() {
+        stopTimer()
+        profileJob?.cancel()
+        attemptsJob?.cancel()
+        progressJob?.cancel()
+        bookmarksJob?.cancel()
+        super.onCleared()
+    }
+}
