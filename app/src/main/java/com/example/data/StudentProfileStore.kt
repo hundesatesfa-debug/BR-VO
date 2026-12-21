@@ -119,9 +119,9 @@ class StudentProfileStore(context: Context) {
         val safeSkipped = result.skippedCount.coerceIn(0, (remaining - safeWrong).coerceAtLeast(0))
         val percent = ((safeScore.toDouble() / safeTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
 
-        // Append attempt to front (max 50)
+        // Append attempt to front (max 200)
         val attemptsArr = try {
-            JSONArray(prefs.getString(KEY_ATTEMPTS, "[]"))
+            JSONArray(prefs.getString(KEY_ATTEMPTS, "[]") ?: "[]")
         } catch (_: Exception) {
             JSONArray()
         }
@@ -143,7 +143,7 @@ class StudentProfileStore(context: Context) {
             put("durationSeconds", result.durationSeconds.coerceIn(0, 86400))
         }
         val nextArr = JSONArray().apply { put(newAttempt) }
-        for (i in 0 until minOf(attemptsArr.length(), 49)) {
+        for (i in 0 until minOf(attemptsArr.length(), 199)) {
             nextArr.put(attemptsArr.getJSONObject(i))
         }
 

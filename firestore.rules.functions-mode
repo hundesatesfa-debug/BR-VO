@@ -83,6 +83,39 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
+    function isValidAnalyticsRelease(data) {
+      return data.releaseId is string && data.releaseId.size() >= 1 && data.releaseId.size() <= 64 &&
+             data.releaseId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.releaseTitle is string && data.releaseTitle.size() >= 1 && data.releaseTitle.size() <= 120 &&
+             data.totalRankedStudents is int && data.totalRankedStudents >= 0 && data.totalRankedStudents <= 50000 &&
+             data.isReleased is bool &&
+             data.releasedBy is string && data.releasedBy == request.auth.uid &&
+             data.releasedAt is timestamp && data.releasedAt == request.time;
+    }
+
+    function isValidStudentReport(data, userId, releaseId) {
+      return data.userId is string && data.userId == userId &&
+             data.releaseId is string && data.releaseId == releaseId &&
+             data.releaseId.size() >= 1 && data.releaseId.size() <= 64 &&
+             data.releaseId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.releaseTitle is string && data.releaseTitle.size() >= 1 && data.releaseTitle.size() <= 120 &&
+             data.overallRank is int && data.overallRank >= 1 && data.overallRank <= 50000 &&
+             data.totalRankedStudents is int && data.totalRankedStudents >= 1 && data.totalRankedStudents <= 50000 &&
+             data.overallRank <= data.totalRankedStudents &&
+             data.overallAveragePercent is int && data.overallAveragePercent >= 0 && data.overallAveragePercent <= 100 &&
+             data.overallImprovementDelta is int && data.overallImprovementDelta >= -100 && data.overallImprovementDelta <= 100 &&
+             data.chronologicalTrendDelta is int && data.chronologicalTrendDelta >= -100 && data.chronologicalTrendDelta <= 100 &&
+             data.totalAttempts is int && data.totalAttempts >= 1 && data.totalAttempts <= 5000 &&
+             data.uniqueExamsCount is int && data.uniqueExamsCount >= 1 && data.uniqueExamsCount <= 200 &&
+             data.reportJson is string && data.reportJson.size() >= 2 && data.reportJson.size() <= 65000 &&
+             data.releasedBy is string && data.releasedBy == request.auth.uid &&
+             data.releasedAt is timestamp && data.releasedAt == request.time;
+    }
+
+    match /{path=**}/attempts/{attemptId} {
+      allow list, get: if isAdmin();
+    }
+
     // Server-only exam answer keys
     match /exam_answer_keys/{examId} {
       allow read, write: if false;
@@ -168,6 +201,50 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isAdmin() && isValidId(cacheKey);
+    }
+
+    match /analytics_release/{docId} {
+      allow get: if isSignedIn() && docId == 'current';
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               docId == 'current' &&
+                               incoming().keys().hasAll([
+                                 'releaseId', 'releaseTitle', 'totalRankedStudents',
+                                 'isReleased', 'releasedBy', 'releasedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'releaseId', 'releaseTitle', 'totalRankedStudents',
+                                 'isReleased', 'releasedBy', 'releasedAt'
+                               ]) &&
+                               isValidAnalyticsRelease(incoming());
+
+      allow delete: if false;
+    }
+
+    match /users/{userId}/reports/{releaseId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(releaseId);
+      allow list: if isOwner(userId) || isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               isValidId(releaseId) &&
+                               incoming().keys().hasAll([
+                                 'userId', 'releaseId', 'releaseTitle', 'overallRank',
+                                 'totalRankedStudents', 'overallAveragePercent',
+                                 'overallImprovementDelta', 'chronologicalTrendDelta',
+                                 'totalAttempts', 'uniqueExamsCount', 'reportJson',
+                                 'releasedBy', 'releasedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'userId', 'releaseId', 'releaseTitle', 'overallRank',
+                                 'totalRankedStudents', 'overallAveragePercent',
+                                 'overallImprovementDelta', 'chronologicalTrendDelta',
+                                 'totalAttempts', 'uniqueExamsCount', 'reportJson',
+                                 'releasedBy', 'releasedAt'
+                               ]) &&
+                               isValidStudentReport(incoming(), userId, releaseId);
+
+      allow delete: if isAdmin() && isValidId(releaseId);
     }
   }
 }

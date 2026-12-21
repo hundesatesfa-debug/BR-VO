@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
@@ -46,10 +49,13 @@ import com.example.pdf.StudyPdfGenerator
 import com.example.ui.AiTutorViewModel
 import com.example.ui.AppScreen
 import com.example.ui.ExamViewModel
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.ConstantsReferenceSheet
 import com.example.ui.components.EditProfileSheet
 import com.example.ui.components.StartExamModeSheet
 import com.example.ui.components.UnlockExamsSheet
+import com.example.update.AppUpdateViewModel
+import com.example.update.UpdateStatus
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiTutorScreen
 import com.example.ui.screens.BookmarksScreen
@@ -57,6 +63,7 @@ import com.example.ui.screens.DigitalExamScreen
 import com.example.ui.screens.ExamPartsScreen
 import com.example.ui.screens.ExamResultsScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MyAnalysisScreen
 import com.example.ui.screens.SubjectListScreen
 import com.example.ui.theme.ApexExamTheme
 import com.google.firebase.Firebase
@@ -95,9 +102,12 @@ private fun ApexExamApp(
     viewModel: ExamViewModel,
     isDarkTheme: Boolean,
     aiTutorViewModel: AiTutorViewModel = viewModel(),
+    updateViewModel: AppUpdateViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tutorState by aiTutorViewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -191,6 +201,54 @@ private fun ApexExamApp(
         aiTutorViewModel.clearPdfStatus()
     }
 
+    LaunchedEffect(Unit) {
+        updateViewModel.checkForUpdatesOnStart()
+    }
+
+    val isExamActive = uiState.currentScreen is AppScreen.DigitalExam || uiState.activeExam != null
+    LaunchedEffect(isExamActive) {
+        updateViewModel.setExamActive(isExamActive)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateViewModel.onHostResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Track whether user initiated a manual check so we show toast/snackbar when already up to date
+    var pendingManualUpdateFeedback by remember { mutableStateOf(false) }
+    LaunchedEffect(updateState.status, pendingManualUpdateFeedback) {
+        if (!pendingManualUpdateFeedback) return@LaunchedEffect
+        when (val s = updateState.status) {
+            is UpdateStatus.UpToDate -> {
+                pendingManualUpdateFeedback = false
+                snackbarHostState.showSnackbar(s.message)
+            }
+            is UpdateStatus.Error -> if (s.release == null) {
+                pendingManualUpdateFeedback = false
+                snackbarHostState.showSnackbar(s.message)
+            }
+            is UpdateStatus.UpdateAvailable -> {
+                pendingManualUpdateFeedback = false
+            }
+            else -> Unit
+        }
+    }
+
+    val launchInstallIntent: (android.content.Intent) -> Unit = { intent ->
+        val res = runCatching { context.startActivity(intent) }
+        if (res.isFailure) {
+            updateViewModel.reportInstallerLaunchFailed(
+                "Could not open Android's package installer. Please try again.",
+            )
+        }
+    }
+
     val showBottomBar = uiState.currentScreen == AppScreen.Home ||
         uiState.currentScreen == AppScreen.AiTutor ||
         uiState.currentScreen == AppScreen.Bookmarks
@@ -265,6 +323,17 @@ private fun ApexExamApp(
                         onOpenBiologyExams = { viewModel.openSubject("biology") },
                         onOpenGeographyExams = { viewModel.openSubject("geography") },
                         onOpenAdmin = { viewModel.navigateTo(AppScreen.Admin) },
+                        onOpenMyAnalysis = { viewModel.navigateTo(AppScreen.MyAnalysis) },
+                        availableUpdateVersion = updateState.activeRelease?.versionName,
+                        onCheckForUpdates = {
+                            if (updateState.activeRelease != null) {
+                                updateViewModel.showUpdateDialog()
+                            } else {
+                                pendingManualUpdateFeedback = true
+                                updateViewModel.checkForUpdatesManually()
+                            }
+                        },
+                        onOpenUpdateDialog = { updateViewModel.showUpdateDialog() },
                         contentPadding = rootPadding,
                     )
                 }
@@ -443,8 +512,25 @@ private fun ApexExamApp(
                         adminState = uiState.adminState,
                         totalQuestionsCount = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2604 },
                         adminEmail = uiState.userEmail,
+                        isReleasing = uiState.isReleasingAnalytics,
+                        onReleaseAnalysis = viewModel::releaseAnalysis,
+                        onUnreleaseAnalysis = viewModel::unreleaseAnalysis,
                         onBack = { viewModel.navigateBack() },
                         onRefresh = { viewModel.refreshAdminDashboard() },
+                    )
+                }
+
+                AppScreen.MyAnalysis -> {
+                    MyAnalysisScreen(
+                        releaseMeta = uiState.releasedAnalyticsMeta,
+                        reportState = uiState.studentReportState,
+                        isSignedIn = uiState.isSignedIn,
+                        onBack = { viewModel.navigateBack() },
+                        onRefresh = { viewModel.refreshMyAnalysis() },
+                        onPracticeExam = { examId ->
+                            viewModel.getExamPart(examId)?.let { viewModel.requestOpenExam(it) }
+                        },
+                        onOpenSignIn = { viewModel.showSignInSheet() },
                     )
                 }
             }
@@ -496,6 +582,15 @@ private fun ApexExamApp(
             },
             onAuthError = viewModel::setAuthError,
             onClearProfile = { viewModel.clearLocalProfileAndSignOutState() },
+            updateState = updateState,
+            onCheckForUpdates = {
+                pendingManualUpdateFeedback = true
+                updateViewModel.checkForUpdatesManually()
+            },
+            onOpenUpdateDialog = {
+                viewModel.dismissEditProfileSheet()
+                updateViewModel.showUpdateDialog()
+            },
             onDismiss = viewModel::dismissEditProfileSheet,
         )
     }
@@ -505,6 +600,28 @@ private fun ApexExamApp(
             examPart = part,
             onStart = { practiceMode -> viewModel.startExam(part, practiceMode) },
             onDismiss = viewModel::dismissModePicker,
+        )
+    }
+
+    if (updateState.shouldShowDialog) {
+        AppUpdateDialog(
+            state = updateState,
+            onUpdateNow = { updateViewModel.startUpdateDownload(launchInstallIntent) },
+            onInstallNow = {
+                updateViewModel.prepareInstallIntent()?.let(launchInstallIntent)
+            },
+            onOpenInstallPermission = {
+                val intent = updateViewModel.requestInstallPermission()
+                if (intent != null) {
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Open Settings → Apps → BR@VO → Install unknown apps.")
+                        }
+                    }
+                }
+            },
+            onCancelDownload = { updateViewModel.cancelDownload() },
+            onLater = { updateViewModel.dismissUpdateDialog() },
         )
     }
 }

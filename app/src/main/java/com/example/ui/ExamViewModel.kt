@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AdminDashboardSnapshot
+import com.example.data.AnalyticsReleaseRecord
 import com.example.data.BookmarkRecord
 import com.example.data.ExamAssetLoader
 import com.example.data.ExamAttemptRecord
@@ -14,6 +15,7 @@ import com.example.data.ProgressRepository
 import com.example.data.StreamType
 import com.example.data.StudentProfile
 import com.example.data.StudentProfileStore
+import com.example.data.StudentReportRecord
 import com.example.data.ThemeMode
 import com.example.data.UiState
 import com.google.firebase.Firebase
@@ -42,6 +44,7 @@ sealed interface AppScreen {
     data object AiTutor : AppScreen
     data object Bookmarks : AppScreen
     data object Admin : AppScreen
+    data object MyAnalysis : AppScreen
 }
 
 data class ActiveExamState(
@@ -90,6 +93,9 @@ data class MainUiState(
     val modePickerExam: ExamPart? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val adminState: UiState<AdminDashboardSnapshot> = UiState.Loading,
+    val isReleasingAnalytics: Boolean = false,
+    val releasedAnalyticsMeta: AnalyticsReleaseRecord? = null,
+    val studentReportState: UiState<StudentReportRecord?> = UiState.Success(null),
 ) {
     val isSignedIn: Boolean get() = !userId.isNullOrBlank()
     val isAdmin: Boolean
@@ -137,6 +143,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
     private var progressJob: Job? = null
     private var bookmarksJob: Job? = null
     private var profileJob: Job? = null
+    private var releaseJob: Job? = null
     private var pendingSyncJob: Job? = null
     private var timerJob: Job? = null
 
@@ -448,6 +455,39 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+
+        releaseJob?.cancel()
+        releaseJob = viewModelScope.launch {
+            repository.observeAnalyticsRelease(uid)
+                .catch { error ->
+                    val fs = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fs == null && error is CancellationException) throw error
+                }
+                .collect { meta ->
+                    _uiState.update { it.copy(releasedAnalyticsMeta = meta) }
+                    if (meta != null && meta.isReleased && meta.releaseId.isNotBlank()) {
+                        _uiState.update { it.copy(studentReportState = UiState.Loading) }
+                        val repRes = repository.fetchStudentReport(uid, meta.releaseId)
+                        if (Firebase.auth.currentUser?.uid == uid) {
+                            repRes.onSuccess { report ->
+                                _uiState.update { it.copy(studentReportState = UiState.Success(report)) }
+                            }.onFailure { err ->
+                                _uiState.update {
+                                    it.copy(
+                                        studentReportState = UiState.Error(
+                                            err.localizedMessage ?: "Unable to load released analysis.",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        _uiState.update { it.copy(studentReportState = UiState.Success(null)) }
+                    }
+                }
+        }
     }
 
     fun detachUser() {
@@ -455,11 +495,13 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         attemptsJob?.cancel()
         progressJob?.cancel()
         bookmarksJob?.cancel()
+        releaseJob?.cancel()
         pendingSyncJob?.cancel()
         profileJob = null
         attemptsJob = null
         progressJob = null
         bookmarksJob = null
+        releaseJob = null
         pendingSyncJob = null
         _uiState.update {
             it.copy(
@@ -474,6 +516,8 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                 pendingOpenExamIdAfterAuth = null,
                 lastSyncSucceeded = null,
                 adminState = UiState.Loading,
+                releasedAnalyticsMeta = null,
+                studentReportState = UiState.Success(null),
             )
         }
     }
@@ -491,14 +535,102 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(adminState = UiState.Loading) }
         viewModelScope.launch {
-            val result = repository.fetchAdminDashboardData()
+            val result = repository.fetchAdminDashboardData(examCatalog = _uiState.value.allExamParts)
             result.onSuccess { snapshot ->
-                _uiState.update { it.copy(adminState = UiState.Success(snapshot)) }
+                _uiState.update {
+                    it.copy(
+                        adminState = UiState.Success(snapshot),
+                        releasedAnalyticsMeta = snapshot.currentRelease ?: it.releasedAnalyticsMeta,
+                    )
+                }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
                         adminState = UiState.Error(
                             err.localizedMessage ?: "Unable to load admin analytics. Verify you are signed in with the admin Google account.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun releaseAnalysis(releaseTitle: String) {
+        if (!_uiState.value.isAdmin) return
+        val snapshot = (_uiState.value.adminState as? UiState.Success)?.data ?: return
+        if (_uiState.value.isReleasingAnalytics) return
+        _uiState.update { it.copy(isReleasingAnalytics = true) }
+        viewModelScope.launch {
+            val res = repository.releaseAnalyticsToStudents(
+                releaseTitle = releaseTitle,
+                cohort = snapshot.cohortAnalytics,
+            )
+            res.onSuccess { releaseRecord ->
+                _uiState.update { st ->
+                    val updatedSnapshot = (st.adminState as? UiState.Success)?.data?.copy(currentRelease = releaseRecord)
+                    st.copy(
+                        isReleasingAnalytics = false,
+                        releasedAnalyticsMeta = releaseRecord,
+                        adminState = updatedSnapshot?.let { UiState.Success(it) } ?: st.adminState,
+                        statusMessage = "Analysis released to ${releaseRecord.totalRankedStudents} ranked students.",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isReleasingAnalytics = false,
+                        statusMessage = err.localizedMessage ?: "Could not release analysis right now.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun unreleaseAnalysis() {
+        if (!_uiState.value.isAdmin) return
+        val current = (_uiState.value.adminState as? UiState.Success)?.data?.currentRelease ?: return
+        if (_uiState.value.isReleasingAnalytics) return
+        _uiState.update { it.copy(isReleasingAnalytics = true) }
+        viewModelScope.launch {
+            val res = repository.unreleaseAnalytics(current)
+            res.onSuccess { hiddenRecord ->
+                _uiState.update { st ->
+                    val updatedSnapshot = (st.adminState as? UiState.Success)?.data?.copy(currentRelease = hiddenRecord)
+                    st.copy(
+                        isReleasingAnalytics = false,
+                        releasedAnalyticsMeta = hiddenRecord,
+                        adminState = updatedSnapshot?.let { UiState.Success(it) } ?: st.adminState,
+                        statusMessage = "Released analysis is now hidden from students.",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isReleasingAnalytics = false,
+                        statusMessage = err.localizedMessage ?: "Could not hide analysis right now.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshMyAnalysis() {
+        val uid = _uiState.value.userId ?: return
+        val meta = _uiState.value.releasedAnalyticsMeta
+        if (meta == null || !meta.isReleased || meta.releaseId.isBlank()) {
+            _uiState.update { it.copy(studentReportState = UiState.Success(null)) }
+            return
+        }
+        _uiState.update { it.copy(studentReportState = UiState.Loading) }
+        viewModelScope.launch {
+            val res = repository.fetchStudentReport(uid, meta.releaseId)
+            res.onSuccess { report ->
+                _uiState.update { it.copy(studentReportState = UiState.Success(report)) }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        studentReportState = UiState.Error(
+                            err.localizedMessage ?: "Could not load your released analysis.",
                         ),
                     )
                 }
@@ -824,6 +956,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         attemptsJob?.cancel()
         progressJob?.cancel()
         bookmarksJob?.cancel()
+        releaseJob?.cancel()
         pendingSyncJob?.cancel()
         super.onCleared()
     }

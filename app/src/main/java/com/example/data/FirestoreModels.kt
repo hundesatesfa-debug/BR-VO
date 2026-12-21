@@ -80,6 +80,37 @@ data class CachedExplanationRecord(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class AnalyticsReleaseRecord(
+    @DocumentId val id: String = "",
+    val releaseId: String = "",
+    val releaseTitle: String = "",
+    val totalRankedStudents: Long = 0L,
+    val isReleased: Boolean = false,
+    val releasedBy: String = "",
+    @ServerTimestamp val releasedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class StudentReportRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val releaseId: String = "",
+    val releaseTitle: String = "",
+    val overallRank: Long = 1L,
+    val totalRankedStudents: Long = 1L,
+    val overallAveragePercent: Long = 0L,
+    val overallImprovementDelta: Long = 0L,
+    val chronologicalTrendDelta: Long = 0L,
+    val totalAttempts: Long = 0L,
+    val uniqueExamsCount: Long = 0L,
+    val reportJson: String = "{}",
+    val releasedBy: String = "",
+    @ServerTimestamp val releasedAt: Timestamp? = null,
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +18,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,13 +39,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.example.ai.FALLBACK_MODEL_NAME
 import com.example.ai.PRIMARY_MODEL_NAME
 import com.example.data.AdminDashboardSnapshot
+import com.example.data.AnalyticsReleaseRecord
 import com.example.data.StreamType
 import com.example.data.StudentProfileRecord
 import com.example.data.UiState
@@ -60,16 +72,31 @@ import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
 import kotlin.math.roundToInt
 
+private enum class AdminTab(val label: String) {
+    OVERVIEW("Overview"),
+    RANKINGS("Rankings"),
+    STUDENTS("Students"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminScreen(
     adminState: UiState<AdminDashboardSnapshot>,
     totalQuestionsCount: Int,
     adminEmail: String?,
+    isReleasing: Boolean = false,
+    onReleaseAnalysis: (String) -> Unit = {},
+    onUnreleaseAnalysis: () -> Unit = {},
     onBack: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+
+    var selectedTab by remember { mutableStateOf(AdminTab.OVERVIEW) }
+    var subjectFilter by remember { mutableStateOf("all") }
+    var expandedUserId by remember { mutableStateOf<String?>(null) }
+    var showReleaseDialog by remember { mutableStateOf(false) }
+    var releaseTitleInput by remember { mutableStateOf("Week 1 Performance Release") }
 
     LaunchedEffect(Unit) {
         onRefresh()
@@ -128,7 +155,7 @@ fun AdminScreen(
                         ) {
                             CircularProgressIndicator()
                             Text(
-                                text = "Loading student & AI cache stats...",
+                                text = "Loading student analytics & rankings...",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -178,6 +205,7 @@ fun AdminScreen(
                     is UiState.Success -> {
                         val snapshot = adminState.data
                         val students = snapshot.students
+                        val cohort = snapshot.cohortAnalytics
                         val totalStudents = students.size
                         val gradeCounts = listOf(9, 10, 11, 12).associateWith { g ->
                             students.count { it.grade.toInt() == g }
@@ -189,6 +217,16 @@ fun AdminScreen(
                         val cachePercent = ((cacheCount.toDouble() / safeTotalQs.toDouble()) * 100.0)
                             .roundToInt().coerceIn(0, 100)
 
+                        val filteredRanked = if (subjectFilter == "all") {
+                            cohort.rankedStudents
+                        } else {
+                            cohort.rankedStudents
+                                .filter { st -> st.subjectSummaries.any { it.subjectId == subjectFilter } }
+                                .sortedBy { st ->
+                                    st.subjectSummaries.first { it.subjectId == subjectFilter }.subjectRank
+                                }
+                        }
+
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -196,172 +234,472 @@ fun AdminScreen(
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            // Top Summary Metrics
                             item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    AdminSummaryCard(
-                                        icon = Icons.Rounded.Groups,
-                                        label = "REGISTERED",
-                                        value = "$totalStudents",
-                                        sublabel = "Cloud-synced students",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    AdminSummaryCard(
-                                        icon = Icons.Rounded.Storage,
-                                        label = "SHARED CACHE",
-                                        value = "$cacheCount",
-                                        sublabel = "$cachePercent% of $safeTotalQs Qs",
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-
-                            // Grade 9–12 Breakdown (Count + Percentage)
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(22.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.School,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                text = "Students by Grade",
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            )
-                                        }
-
-                                        listOf(9, 10, 11, 12).forEach { grade ->
-                                            val count = gradeCounts[grade] ?: 0
-                                            val pct = if (totalStudents > 0) {
-                                                ((count.toDouble() / totalStudents.toDouble()) * 100.0).roundToInt()
-                                            } else 0
-                                            val fraction = if (totalStudents > 0) count.toFloat() / totalStudents.toFloat() else 0f
-                                            BreakdownBarRow(
-                                                label = "Grade $grade",
-                                                count = count,
-                                                percent = pct,
-                                                fraction = fraction,
-                                            )
-                                        }
-
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = "Stream Split:  Natural Science $naturalCount (${pctOf(naturalCount, totalStudents)}%)  •  Social Science $socialCount (${pctOf(socialCount, totalStudents)}%)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // AI Plan & Cost Optimization Card
-                            item {
-                                val examColors = LocalExamColors.current
-                                Surface(
-                                    shape = RoundedCornerShape(22.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                            )
-                                            Text(
-                                                text = "AI Plan & Shared Cache",
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            )
-                                        }
-
-                                        InfoLine("Primary Model", "$PRIMARY_MODEL_NAME (Fast)")
-                                        InfoLine("Backup Model", "$FALLBACK_MODEL_NAME (Reasoning)")
-                                        InfoLine("Billing Plan", "Firebase Blaze • $0 base fee / pay-as-you-go")
-                                        InfoLine("Token Rates", "$0.30 / 1M input • $2.50 / 1M output")
-                                        InfoLine(
-                                            "Cache Coverage",
-                                            "$cacheCount / $safeTotalQs questions ($cachePercent%)",
-                                        )
-                                        LinearProgressIndicator(
-                                            progress = { cachePercent / 100f },
-                                            color = examColors.correct,
-                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(8.dp)
-                                                .clip(RoundedCornerShape(999.dp)),
-                                        )
-                                        Text(
-                                            text = "Cached by Subject: Physics ${snapshot.cachedBySubject["physics"] ?: 0}  •  Biology ${snapshot.cachedBySubject["biology"] ?: 0}  •  Geography ${snapshot.cachedBySubject["geography"] ?: 0}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Registered Student List Header
-                            item {
-                                Text(
-                                    text = "Registered Students ($totalStudents)",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground,
+                                ReleaseControlCard(
+                                    currentRelease = snapshot.currentRelease,
+                                    rankedCount = cohort.rankedStudents.size,
+                                    isReleasing = isReleasing,
+                                    onOpenReleaseDialog = {
+                                        releaseTitleInput = snapshot.currentRelease?.releaseTitle
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: "Week 1 Performance Release"
+                                        showReleaseDialog = true
+                                    },
+                                    onUnrelease = onUnreleaseAnalysis,
                                 )
                             }
 
-                            if (students.isEmpty()) {
-                                item {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            text = "No cloud-synced student profiles registered yet. Students who sign in with Google and save their profile appear here automatically.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(18.dp),
+                            item {
+                                AdminTabBar(
+                                    selectedTab = selectedTab,
+                                    rankedCount = cohort.rankedStudents.size,
+                                    studentCount = totalStudents,
+                                    onSelectTab = { selectedTab = it },
+                                )
+                            }
+
+                            when (selectedTab) {
+                                AdminTab.OVERVIEW -> {
+                                    item {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            AdminSummaryCard(
+                                                icon = Icons.Rounded.Groups,
+                                                label = "REGISTERED",
+                                                value = "$totalStudents",
+                                                sublabel = "${cohort.rankedStudents.size} with attempts",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            AdminSummaryCard(
+                                                icon = Icons.Rounded.Storage,
+                                                label = "SHARED CACHE",
+                                                value = "$cacheCount",
+                                                sublabel = "$cachePercent% of $safeTotalQs Qs",
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+
+                                    item {
+                                        GradeBreakdownCard(
+                                            gradeCounts = gradeCounts,
+                                            totalStudents = totalStudents,
+                                            naturalCount = naturalCount,
+                                            socialCount = socialCount,
+                                        )
+                                    }
+
+                                    item {
+                                        AiPlanCacheCard(
+                                            snapshot = snapshot,
+                                            cacheCount = cacheCount,
+                                            safeTotalQs = safeTotalQs,
+                                            cachePercent = cachePercent,
                                         )
                                     }
                                 }
-                            } else {
-                                items(students, key = { it.id.ifBlank { it.userId } }) { student ->
-                                    StudentDirectoryRow(student)
+
+                                AdminTab.RANKINGS -> {
+                                    item { CohortKpiStrip(cohort) }
+                                    item {
+                                        SubjectFilterRow(
+                                            selectedSubject = subjectFilter,
+                                            onSelectSubject = { subjectFilter = it },
+                                        )
+                                    }
+                                    if (filteredRanked.isEmpty()) {
+                                        item { AdminEmptyRankingsCard() }
+                                    } else {
+                                        items(
+                                            items = filteredRanked,
+                                            key = { "rank_${subjectFilter}_${it.userId}" },
+                                        ) { student ->
+                                            StudentRankingCard(
+                                                student = student,
+                                                subjectFilter = subjectFilter,
+                                                expanded = expandedUserId == student.userId,
+                                                onToggleExpand = {
+                                                    expandedUserId = if (expandedUserId == student.userId) {
+                                                        null
+                                                    } else {
+                                                        student.userId
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                AdminTab.STUDENTS -> {
+                                    item {
+                                        Text(
+                                            text = "Registered Students ($totalStudents)",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                    }
+                                    if (students.isEmpty()) {
+                                        item {
+                                            Surface(
+                                                shape = RoundedCornerShape(18.dp),
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text(
+                                                    text = "No cloud-synced student profiles registered yet. Students who sign in with Google and save their profile appear here automatically.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(18.dp),
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        items(students, key = { it.id.ifBlank { it.userId } }) { student ->
+                                            StudentDirectoryRow(student)
+                                        }
+                                    }
                                 }
                             }
 
                             item { Spacer(Modifier.height(16.dp)) }
                         }
+
+                        if (showReleaseDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showReleaseDialog = false },
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Publish,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                title = { Text("Release Analysis to Students") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(
+                                            text = "Each of the ${cohort.rankedStudents.size} ranked students will receive only their own overall & subject rank, attempt improvement, and study advice. Other students' scores stay private.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        OutlinedTextField(
+                                            value = releaseTitleInput,
+                                            onValueChange = { releaseTitleInput = it.take(120) },
+                                            label = { Text("Release Title") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("admin_release_title_input"),
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            showReleaseDialog = false
+                                            onReleaseAnalysis(releaseTitleInput)
+                                        },
+                                        enabled = cohort.rankedStudents.isNotEmpty() && !isReleasing,
+                                        modifier = Modifier.testTag("admin_confirm_release_button"),
+                                    ) {
+                                        Text("Release Now")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showReleaseDialog = false }) {
+                                        Text("Cancel")
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseControlCard(
+    currentRelease: AnalyticsReleaseRecord?,
+    rankedCount: Int,
+    isReleasing: Boolean,
+    onOpenReleaseDialog: () -> Unit,
+    onUnrelease: () -> Unit,
+) {
+    val examColors = LocalExamColors.current
+    val isLive = currentRelease?.isReleased == true
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isLive) examColors.correctBorder else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        shadowElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lightbulb,
+                        contentDescription = null,
+                        tint = if (isLive) examColors.correct else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = "Student Analysis Release",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isLive) examColors.correctBg else MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = if (isLive) "RELEASED" else "DRAFT",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isLive) examColors.correct else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = if (isLive) {
+                    "Live: \"${currentRelease?.releaseTitle}\" • Published to ${currentRelease?.totalRankedStudents ?: 0} ranked students."
+                } else {
+                    "Not released yet. Review student rankings & improvement first, then publish on the day you choose."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = onOpenReleaseDialog,
+                    enabled = rankedCount > 0 && !isReleasing,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_release_analysis_button"),
+                ) {
+                    if (isReleasing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Publish,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(if (isLive) "Update Release" else "Release Analysis")
+                    }
+                }
+                if (isLive) {
+                    OutlinedButton(
+                        onClick = onUnrelease,
+                        enabled = !isReleasing,
+                        modifier = Modifier.testTag("admin_hide_release_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text("Hide")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminTabBar(
+    selectedTab: AdminTab,
+    rankedCount: Int,
+    studentCount: Int,
+    onSelectTab: (AdminTab) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AdminTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                val countBadge = when (tab) {
+                    AdminTab.RANKINGS -> " ($rankedCount)"
+                    AdminTab.STUDENTS -> " ($studentCount)"
+                    AdminTab.OVERVIEW -> ""
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                    shadowElevation = if (selected) 2.dp else 0.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clickable { onSelectTab(tab) }
+                        .testTag("admin_tab_${tab.name.lowercase()}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "${tab.label}$countBadge",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradeBreakdownCard(
+    gradeCounts: Map<Int, Int>,
+    totalStudents: Int,
+    naturalCount: Int,
+    socialCount: Int,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.School,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Students by Grade",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+            listOf(9, 10, 11, 12).forEach { grade ->
+                val count = gradeCounts[grade] ?: 0
+                val pct = pctOf(count, totalStudents)
+                val fraction = if (totalStudents > 0) count.toFloat() / totalStudents.toFloat() else 0f
+                BreakdownBarRow(
+                    label = "Grade $grade",
+                    count = count,
+                    percent = pct,
+                    fraction = fraction,
+                )
+            }
+            Text(
+                text = "Stream Split:  Natural Science $naturalCount (${pctOf(naturalCount, totalStudents)}%)  •  Social Science $socialCount (${pctOf(socialCount, totalStudents)}%)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiPlanCacheCard(
+    snapshot: AdminDashboardSnapshot,
+    cacheCount: Int,
+    safeTotalQs: Int,
+    cachePercent: Int,
+) {
+    val examColors = LocalExamColors.current
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                    text = "AI Plan & Shared Cache",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+            InfoLine("Primary Model", "$PRIMARY_MODEL_NAME (Fast)")
+            InfoLine("Backup Model", "$FALLBACK_MODEL_NAME (Reasoning)")
+            InfoLine("Billing Plan", "Firebase Blaze • $0 base fee / pay-as-you-go")
+            InfoLine("Token Rates", "$0.30 / 1M input • $2.50 / 1M output")
+            InfoLine("Cache Coverage", "$cacheCount / $safeTotalQs questions ($cachePercent%)")
+            LinearProgressIndicator(
+                progress = { cachePercent / 100f },
+                color = examColors.correct,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+            )
+            Text(
+                text = "Cached by Subject: Physics ${snapshot.cachedBySubject["physics"] ?: 0}  •  Biology ${snapshot.cachedBySubject["biology"] ?: 0}  •  Geography ${snapshot.cachedBySubject["geography"] ?: 0}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -486,7 +824,7 @@ private fun StudentDirectoryRow(student: StudentProfileRecord) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {

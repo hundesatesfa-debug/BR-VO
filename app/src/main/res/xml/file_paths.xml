@@ -3,4 +3,7 @@
     <files-path
         name="study_pdfs"
         path="study_pdfs/" />
+    <cache-path
+        name="app_updates"
+        path="updates/" />
 </paths>

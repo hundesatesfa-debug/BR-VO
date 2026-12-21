@@ -29,9 +29,11 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -87,6 +89,10 @@ fun HomeScreen(
     onOpenBiologyExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
     onOpenAdmin: () -> Unit,
+    onOpenMyAnalysis: () -> Unit = {},
+    availableUpdateVersion: String? = null,
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
     contentPadding: PaddingValues,
 ) {
     val freeExam = uiState.examParts.firstOrNull { it.isFree }
@@ -142,6 +148,9 @@ fun HomeScreen(
                     onOpenBiologyExams = onOpenBiologyExams,
                     onOpenGeographyExams = onOpenGeographyExams,
                     onOpenAdmin = onOpenAdmin,
+                    onOpenMyAnalysis = onOpenMyAnalysis,
+                    availableUpdateVersion = availableUpdateVersion,
+                    onCheckForUpdates = onCheckForUpdates,
                     onSignOut = onSignOut,
                 )
             }
@@ -313,7 +322,7 @@ fun HomeScreen(
                         StatChipCard(
                             label = "AVG SCORE",
                             value = if (attempts.isNotEmpty()) "$avgPercent%" else "—",
-                            icon = Icons.Rounded.TrendingUp,
+                            icon = Icons.AutoMirrored.Rounded.TrendingUp,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
@@ -366,6 +375,112 @@ fun HomeScreen(
                     }
                 }
             }
+
+            // Released Analysis Banner (shown to signed-in students once admin publishes)
+            val releasedMeta = uiState.releasedAnalyticsMeta
+            if (uiState.isSignedIn && releasedMeta?.isReleased == true) {
+                item {
+                    val report = (uiState.studentReportState as? UiState.Success)?.data
+                    val teaserText = if (report != null) {
+                        "Rank #${report.overallRank} of ${report.totalRankedStudents} • ${report.overallAveragePercent}% Avg • Tap for study plan"
+                    } else {
+                        "\"${releasedMeta.releaseTitle}\" is live — view your rank & study advice"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenMyAnalysis)
+                            .testTag("home_my_analysis_card"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.secondary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "My Released Analysis",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = teaserText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Open My Analysis",
+                                tint = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!availableUpdateVersion.isNullOrBlank()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenUpdateDialog)
+                            .testTag("home_update_available_card"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Update Available • v$availableUpdateVersion",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = "A new version of BR@VO is available. Tap to update safely.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "View update",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -385,6 +500,9 @@ private fun HomeTopBar(
     onOpenBiologyExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
     onOpenAdmin: () -> Unit,
+    onOpenMyAnalysis: () -> Unit,
+    availableUpdateVersion: String?,
+    onCheckForUpdates: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -505,6 +623,34 @@ private fun HomeTopBar(
                         onToggleTheme()
                     },
                 )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (!availableUpdateVersion.isNullOrBlank()) {
+                                "Update Available (v$availableUpdateVersion)"
+                            } else {
+                                "Check for Updates"
+                            },
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onCheckForUpdates()
+                    },
+                    modifier = Modifier.testTag("menu_check_updates"),
+                )
+                if (isSignedIn) {
+                    DropdownMenuItem(
+                        text = { Text("My Analysis & Rank") },
+                        leadingIcon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenMyAnalysis()
+                        },
+                        modifier = Modifier.testTag("menu_my_analysis"),
+                    )
+                }
                 if (isAdmin) {
                     DropdownMenuItem(
                         text = { Text("Admin Dashboard") },

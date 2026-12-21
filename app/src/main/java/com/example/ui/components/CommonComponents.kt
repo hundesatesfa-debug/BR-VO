@@ -81,6 +81,7 @@ import com.example.data.StudentProfile
 import com.example.data.ThemeMode
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
+import com.example.update.UpdateUiState
 
 @Composable
 fun FreeBadge(modifier: Modifier = Modifier) {
@@ -567,6 +568,9 @@ fun EditProfileSheet(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     onClearProfile: () -> Unit,
+    updateState: UpdateUiState? = null,
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -650,6 +654,15 @@ fun EditProfileSheet(
                     }
                 }
             }
+
+            if (updateState != null) {
+                AppUpdateSettingsSection(
+                    state = updateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onOpenUpdateDialog = onOpenUpdateDialog,
+                )
+            }
+
             StudentRegistrationForm(
                 initialProfile = profile,
                 submitLabel = "Save Profile",

@@ -43,7 +43,7 @@ class ProgressRepository(private val db: FirebaseFirestore) {
         emitAll(
             db.collection("users").document(uid).collection("attempts")
                 .orderBy("completedAt", Query.Direction.DESCENDING)
-                .limit(50)
+                .limit(200)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -371,7 +371,7 @@ class ProgressRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun fetchAdminDashboardData(): Result<AdminDashboardSnapshot> {
+    suspend fun fetchAdminDashboardData(examCatalog: List<ExamPart> = emptyList()): Result<AdminDashboardSnapshot> {
         var currentPath = "users"
         return try {
             val uid = requireUserId()
@@ -395,18 +395,209 @@ class ProgressRepository(private val db: FirebaseFirestore) {
                 cachedBySubject[subj] = (cachedBySubject[subj] ?: 0) + 1
             }
 
+            currentPath = "collectionGroup/attempts"
+            val attemptsSnap = db.collectionGroup("attempts")
+                .limit(5000)
+                .get()
+                .await()
+            val attemptsByUser = attemptsSnap.toObjects(
+                ExamAttemptRecord::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+            )
+                .filter { it.userId.isNotBlank() }
+                .groupBy { it.userId }
+
+            currentPath = "analytics_release/current"
+            val releaseSnap = db.collection("analytics_release")
+                .document("current")
+                .get()
+                .await()
+            val currentRelease = if (releaseSnap.exists()) {
+                releaseSnap.toObject(
+                    AnalyticsReleaseRecord::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                )
+            } else null
+
+            val cohort = AnalyticsEngine.computeCohortAnalytics(
+                students = students,
+                attemptsByUser = attemptsByUser,
+                examCatalog = examCatalog,
+            )
+
             Result.success(
                 AdminDashboardSnapshot(
                     adminUid = uid,
                     students = students,
                     cachedExplanationsCount = cacheSnap.size(),
                     cachedBySubject = cachedBySubject,
+                    cohortAnalytics = cohort,
+                    currentRelease = currentRelease,
                 ),
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.LIST, currentPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun releaseAnalyticsToStudents(
+        releaseTitle: String,
+        cohort: CohortAnalyticsResult,
+    ): Result<AnalyticsReleaseRecord> {
+        var currentPath = "analytics_release/current"
+        return try {
+            val uid = requireUserId()
+            val ranked = cohort.rankedStudents
+            if (ranked.isEmpty()) {
+                return Result.failure(IllegalStateException("No completed exam attempts found to release yet."))
+            }
+            val safeTitle = releaseTitle.trim().ifBlank { "Performance Analysis Release" }.take(120)
+            val releaseId = "rel_${System.currentTimeMillis()}"
+
+            // Chunk student report writes safely below Firestore's 500-write batch limit
+            val chunks = ranked.chunked(400)
+            chunks.forEachIndexed { chunkIdx, chunk ->
+                val batch = db.batch()
+                chunk.forEach { detail ->
+                    val reportRef = db.collection("users")
+                        .document(detail.userId)
+                        .collection("reports")
+                        .document(releaseId)
+                    currentPath = reportRef.path
+                    val reportJson = AnalyticsEngine.serializeDetailToJson(detail)
+                    val payload = mapOf(
+                        "userId" to detail.userId,
+                        "releaseId" to releaseId,
+                        "releaseTitle" to safeTitle,
+                        "overallRank" to detail.overallRank.coerceIn(1, ranked.size),
+                        "totalRankedStudents" to ranked.size,
+                        "overallAveragePercent" to detail.overallAveragePercent.coerceIn(0, 100),
+                        "overallImprovementDelta" to detail.overallImprovementDelta.coerceIn(-100, 100),
+                        "chronologicalTrendDelta" to detail.chronologicalTrendDelta.coerceIn(-100, 100),
+                        "totalAttempts" to detail.totalAttempts.coerceIn(1, 5000),
+                        "uniqueExamsCount" to detail.uniqueExamsCount.coerceIn(1, 200),
+                        "reportJson" to reportJson,
+                        "releasedBy" to uid,
+                        "releasedAt" to FieldValue.serverTimestamp(),
+                    )
+                    batch.set(reportRef, payload)
+                }
+                if (chunkIdx == chunks.lastIndex) {
+                    val releaseRef = db.collection("analytics_release").document("current")
+                    currentPath = releaseRef.path
+                    batch.set(
+                        releaseRef,
+                        mapOf(
+                            "releaseId" to releaseId,
+                            "releaseTitle" to safeTitle,
+                            "totalRankedStudents" to ranked.size,
+                            "isReleased" to true,
+                            "releasedBy" to uid,
+                            "releasedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                }
+                batch.commit().await()
+            }
+
+            Result.success(
+                AnalyticsReleaseRecord(
+                    id = "current",
+                    releaseId = releaseId,
+                    releaseTitle = safeTitle,
+                    totalRankedStudents = ranked.size.toLong(),
+                    isReleased = true,
+                    releasedBy = uid,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, currentPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unreleaseAnalytics(current: AnalyticsReleaseRecord): Result<AnalyticsReleaseRecord> {
+        val path = "analytics_release/current"
+        return try {
+            val uid = requireUserId()
+            val safeId = current.releaseId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64).ifBlank { "rel_hidden" }
+            val safeTitle = current.releaseTitle.trim().ifBlank { "Performance Analysis Release" }.take(120)
+            val safeTotal = current.totalRankedStudents.toInt().coerceIn(0, 50000)
+            db.collection("analytics_release").document("current")
+                .set(
+                    mapOf(
+                        "releaseId" to safeId,
+                        "releaseTitle" to safeTitle,
+                        "totalRankedStudents" to safeTotal,
+                        "isReleased" to false,
+                        "releasedBy" to uid,
+                        "releasedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            Result.success(current.copy(isReleased = false))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAnalyticsRelease(expectedUid: String): Flow<AnalyticsReleaseRecord?> = flow {
+        val uid = expectedUid.takeIf { it.isNotBlank() && auth.currentUser?.uid == it } ?: return@flow
+        val path = "analytics_release/current"
+        emitAll(
+            db.collection("analytics_release").document("current")
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) null
+                    else snapshot.toObject(
+                        AnalyticsReleaseRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.GET, path)
+                    }
+                    throw error
+                },
+        )
+    }
+
+    suspend fun fetchStudentReport(expectedUid: String, releaseId: String): Result<StudentReportRecord?> {
+        val safeReleaseId = releaseId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64)
+        val path = "users/$expectedUid/reports/$safeReleaseId"
+        return try {
+            val uid = requireUserId()
+            if (uid != expectedUid || safeReleaseId.isBlank()) {
+                return Result.success(null)
+            }
+            val snap = db.collection("users").document(uid).collection("reports").document(safeReleaseId)
+                .get()
+                .await()
+            val record = if (snap.exists()) {
+                snap.toObject(
+                    StudentReportRecord::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                )
+            } else null
+            Result.success(record)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
             Result.failure(e)
         }
     }
@@ -417,4 +608,6 @@ data class AdminDashboardSnapshot(
     val students: List<StudentProfileRecord>,
     val cachedExplanationsCount: Int,
     val cachedBySubject: Map<String, Int>,
+    val cohortAnalytics: CohortAnalyticsResult = CohortAnalyticsResult(emptyList(), 0, 0, 0, 0),
+    val currentRelease: AnalyticsReleaseRecord? = null,
 )

@@ -444,3 +444,142 @@ test("User profile and admin access require exact server timestamp and verified 
   await assertFails(unverifiedAdminDb.collection("users").get());
   await assertSucceeds(adminDb.collection("users").get());
 });
+
+function validReleasePayload(overrides = {}) {
+  return {
+    releaseId: "rel_1001",
+    releaseTitle: "Week 1 Performance Release",
+    totalRankedStudents: 2,
+    isReleased: true,
+    releasedBy: "admin_uid",
+    releasedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+function validReportPayload(userId = ALICE_UID, releaseId = "rel_1001", overrides = {}) {
+  return {
+    userId,
+    releaseId,
+    releaseTitle: "Week 1 Performance Release",
+    overallRank: 1,
+    totalRankedStudents: 2,
+    overallAveragePercent: 85,
+    overallImprovementDelta: 12,
+    chronologicalTrendDelta: 10,
+    totalAttempts: 3,
+    uniqueExamsCount: 2,
+    reportJson: JSON.stringify({ subjects: [], exams: [], advice: [] }),
+    releasedBy: "admin_uid",
+    releasedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+test("Only verified admin can run collectionGroup attempts query", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const now = new Date();
+    await ctx.firestore().collection("users").doc(ALICE_UID).collection("attempts").doc("att_1").set({
+      userId: ALICE_UID,
+      examId: "physics_exam_1",
+      examTitle: "Physics Exam 1",
+      subjectId: "physics",
+      score: 50,
+      totalQuestions: 65,
+      correctCount: 50,
+      wrongCount: 10,
+      skippedCount: 5,
+      durationSeconds: 1200,
+      completedAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unverifiedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  await assertFails(unauthDb.collectionGroup("attempts").get());
+  await assertFails(aliceDb.collectionGroup("attempts").get());
+  await assertFails(unverifiedAdminDb.collectionGroup("attempts").get());
+  await assertSucceeds(adminDb.collectionGroup("attempts").get());
+});
+
+test("analytics_release/current is writable only by verified admin and readable by signed-in users", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unverifiedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  // Unauth and non-admins cannot write or create other docs
+  await assertFails(unauthDb.collection("analytics_release").doc("current").get());
+  await assertFails(aliceDb.collection("analytics_release").doc("current").set(validReleasePayload({ releasedBy: ALICE_UID })));
+  await assertFails(unverifiedAdminDb.collection("analytics_release").doc("current").set(validReleasePayload({ releasedBy: "spoof_uid" })));
+  await assertFails(adminDb.collection("analytics_release").doc("other_doc").set(validReleasePayload()));
+
+  // Verified admin creates and updates
+  await assertSucceeds(adminDb.collection("analytics_release").doc("current").set(validReleasePayload()));
+  await assertSucceeds(aliceDb.collection("analytics_release").doc("current").get());
+  await assertFails(aliceDb.collection("analytics_release").get());
+  await assertSucceeds(adminDb.collection("analytics_release").doc("current").update({
+    isReleased: false,
+    releasedAt: serverTimestamp(),
+  }));
+
+  // Deletes are always denied
+  await assertFails(adminDb.collection("analytics_release").doc("current").delete());
+});
+
+test("Student reports are written only by verified admin, strictly private per student, and validated", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unverifiedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const aliceReportRef = (db) => db.collection("users").doc(ALICE_UID).collection("reports").doc("rel_1001");
+
+  // Non-admins cannot write
+  await assertFails(aliceReportRef(aliceDb).set(validReportPayload(ALICE_UID, "rel_1001", { releasedBy: ALICE_UID })));
+  await assertFails(aliceReportRef(unverifiedAdminDb).set(validReportPayload(ALICE_UID, "rel_1001", { releasedBy: "spoof_uid" })));
+
+  // Validation rejects impossible ranks, percents, spoofed timestamp, or mismatched userId
+  await assertFails(aliceReportRef(adminDb).set(validReportPayload(ALICE_UID, "rel_1001", { overallRank: 5, totalRankedStudents: 2 })));
+  await assertFails(aliceReportRef(adminDb).set(validReportPayload(ALICE_UID, "rel_1001", { overallAveragePercent: 105 })));
+  await assertFails(aliceReportRef(adminDb).set(validReportPayload(ALICE_UID, "rel_1001", { releasedAt: new Date(Date.now() - 60000) })));
+  await assertFails(aliceReportRef(adminDb).set(validReportPayload(BOB_UID, "rel_1001")));
+
+  // Admin writes valid report for Alice
+  await assertSucceeds(aliceReportRef(adminDb).set(validReportPayload(ALICE_UID, "rel_1001")));
+
+  // Alice reads her own report; Bob and unauthenticated cannot read or list
+  await assertSucceeds(aliceReportRef(aliceDb).get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("reports").get());
+  await assertFails(aliceReportRef(bobDb).get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("reports").get());
+  await assertFails(aliceReportRef(unauthDb).get());
+
+  // Alice cannot tamper with or delete her own report
+  await assertFails(aliceReportRef(aliceDb).update({ overallRank: 1, overallAveragePercent: 100, releasedAt: serverTimestamp() }));
+  await assertFails(aliceReportRef(aliceDb).delete());
+});
+

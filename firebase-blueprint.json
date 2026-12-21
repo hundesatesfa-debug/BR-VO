@@ -212,6 +212,45 @@
         "answers": { "type": "object", "description": "Map of questionNumber string to official answer option letter." }
       },
       "required": ["examId", "examTitle", "subjectId", "totalQuestions", "answers"]
+    },
+    "AnalyticsRelease": {
+      "title": "AnalyticsRelease",
+      "description": "Global metadata indicating whether the admin has released student ranking and improvement reports.",
+      "type": "object",
+      "properties": {
+        "releaseId": { "type": "string", "description": "Unique identifier for the current release batch." },
+        "releaseTitle": { "type": "string", "description": "Admin-chosen title (e.g. Week 1 Mock Analysis)." },
+        "totalRankedStudents": { "type": "integer", "description": "Number of students ranked in this release." },
+        "isReleased": { "type": "boolean", "description": "Whether the release is visible to students." },
+        "releasedBy": { "type": "string", "description": "Verified admin Firebase Auth UID." },
+        "releasedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when published/updated." }
+      },
+      "required": ["releaseId", "releaseTitle", "totalRankedStudents", "isReleased", "releasedBy", "releasedAt"]
+    },
+    "StudentReport": {
+      "title": "StudentReport",
+      "description": "Private released analysis report containing a student's own overall/subject rank, attempt improvement history, and topic study advice.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "releaseId": { "type": "string", "description": "Release batch identifier matching /analytics_release/current." },
+        "releaseTitle": { "type": "string", "description": "Display title of the release." },
+        "overallRank": { "type": "integer", "description": "Overall rank based on average score across all attempts." },
+        "totalRankedStudents": { "type": "integer", "description": "Total number of ranked students in the cohort." },
+        "overallAveragePercent": { "type": "integer", "description": "Overall average score percentage (0-100)." },
+        "overallImprovementDelta": { "type": "integer", "description": "Average retake improvement percentage across retaken exams (-100 to 100)." },
+        "chronologicalTrendDelta": { "type": "integer", "description": "Score change from first attempt to latest attempt (-100 to 100)." },
+        "totalAttempts": { "type": "integer", "description": "Total number of exam attempts included." },
+        "uniqueExamsCount": { "type": "integer", "description": "Count of distinct exams attempted." },
+        "reportJson": { "type": "string", "description": "Compact JSON containing per-subject summaries, attempt timelines, and weak-topic advice." },
+        "releasedBy": { "type": "string", "description": "Verified admin Firebase Auth UID." },
+        "releasedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when released." }
+      },
+      "required": [
+        "userId", "releaseId", "releaseTitle", "overallRank", "totalRankedStudents",
+        "overallAveragePercent", "overallImprovementDelta", "chronologicalTrendDelta",
+        "totalAttempts", "uniqueExamsCount", "reportJson", "releasedBy", "releasedAt"
+      ]
     }
   },
   "firestore": {
@@ -238,6 +277,14 @@
     "/explanations/{cacheKey}": {
       "schema": { "$ref": "#/entities/CachedExplanation" },
       "description": "Shared immutable AI explanation cache keyed by <examId>_q<questionNumber>."
+    },
+    "/analytics_release/{docId}": {
+      "schema": { "$ref": "#/entities/AnalyticsRelease" },
+      "description": "Admin-published global release state for student reports (no PII)."
+    },
+    "/users/{userId}/reports/{releaseId}": {
+      "schema": { "$ref": "#/entities/StudentReport" },
+      "description": "Private released analysis and rank report readable only by the student owner and verified admin."
     }
   }
 }
