@@ -1,0 +1,452 @@
+name: Build & Publish Signed Android Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and attach assets to (e.g., v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  EXPECTED_APPLICATION_ID: com.aistudio.grade12exam.zqmrxk
+  EXPECTED_KEY_ALIAS: upload
+  MANIFEST_FILENAME: update-manifest.json
+  MAX_APK_BYTES: '262144000' # 250 MB safety cap matching UpdateConfig.MAX_APK_BYTES
+
+jobs:
+  release:
+    name: Build, Verify & Publish APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Validate trigger and resolve release tag
+        id: resolve_tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="${REF_NAME}"
+          fi
+
+          # Trim surrounding whitespace
+          TAG="$(printf '%s' "$TAG" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+
+          if [[ -z "$TAG" ]]; then
+            echo "::error::Release tag cannot be empty."
+            exit 1
+          fi
+
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?([._+-][A-Za-z0-9._-]+)?$ ]]; then
+            echo "::error::Invalid release tag format '$TAG'. Expected a version tag such as v1.0.0 or v1.1."
+            exit 1
+          fi
+
+          # Verify tag exists on GitHub before checking out or building
+          if ! gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::Git tag '${TAG}' was not found in repository '${REPO}'. Create or push the tag before running this workflow."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Validate required signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          MISSING=()
+          [[ -z "${ANDROID_KEYSTORE_BASE64}" ]] && MISSING+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "${ANDROID_STORE_PASSWORD}" ]] && MISSING+=("ANDROID_STORE_PASSWORD")
+          [[ -z "${ANDROID_KEY_PASSWORD}" ]] && MISSING+=("ANDROID_KEY_PASSWORD")
+
+          if (( ${#MISSING[@]} > 0 )); then
+            echo "::error::Missing required GitHub Actions secret(s): ${MISSING[*]}. Configure them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          echo "All required signing secrets are present."
+
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve_tag.outputs.tag }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Decode and verify signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/brvo-upload-key.jks"
+          rm -f "$KEYSTORE_FILE"
+
+          umask 077
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"; then
+            rm -f "$KEYSTORE_FILE"
+            echo "::error::Failed to decode ANDROID_KEYSTORE_BASE64. Ensure it is valid base64 of your .jks keystore."
+            exit 1
+          fi
+
+          if [[ ! -s "$KEYSTORE_FILE" ]]; then
+            rm -f "$KEYSTORE_FILE"
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
+
+          # Verify keystore opens with STORE_PASSWORD and contains the expected alias
+          if ! keytool -list \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass:env STORE_PASSWORD \
+            -alias "$EXPECTED_KEY_ALIAS" >/dev/null 2>&1; then
+            rm -f "$KEYSTORE_FILE"
+            echo "::error::Could not open keystore or find alias '${EXPECTED_KEY_ALIAS}'. Check ANDROID_KEYSTORE_BASE64 and ANDROID_STORE_PASSWORD."
+            exit 1
+          fi
+
+          echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+          echo "Keystore decoded outside repository and alias '${EXPECTED_KEY_ALIAS}' verified."
+
+      - name: Build signed release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! -f "./gradlew" ]]; then
+            echo "::error::Gradle wrapper (./gradlew) not found at repository root."
+            exit 1
+          fi
+
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature, extract metadata, and generate manifest
+        id: package
+        env:
+          TAG: ${{ steps.resolve_tag.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          OUTPUT_META="app/build/outputs/apk/release/output-metadata.json"
+
+          if [[ ! -s "$RAW_APK" ]]; then
+            echo "::error::Signed release APK not found at '${RAW_APK}'. Ensure release signingConfig completed properly."
+            exit 1
+          fi
+
+          # Locate Android build-tools (aapt2 + apksigner)
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "$SDK_ROOT" || ! -d "${SDK_ROOT}/build-tools" ]]; then
+            echo "::error::Android SDK build-tools directory not found."
+            exit 1
+          fi
+
+          BUILD_TOOLS_DIR="$(find "${SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          AAPT2="${BUILD_TOOLS_DIR}/aapt2"
+          APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+
+          if [[ ! -x "$AAPT2" || ! -x "$APKSIGNER" ]]; then
+            echo "::error::Required tools aapt2/apksigner not found in '${BUILD_TOOLS_DIR}'."
+            exit 1
+          fi
+
+          # Confirm the APK has a valid cryptographic signature
+          if ! "$APKSIGNER" verify --print-certs "$RAW_APK"; then
+            echo "::error::APK signature verification failed."
+            exit 1
+          fi
+
+          # Enforce APK size safety cap matching in-app updater
+          APK_SIZE="$(stat -c%s "$RAW_APK")"
+          if (( APK_SIZE <= 0 || APK_SIZE > MAX_APK_BYTES )); then
+            echo "::error::Release APK size (${APK_SIZE} bytes) is outside allowed range (1..${MAX_APK_BYTES})."
+            exit 1
+          fi
+
+          # Extract authoritative package name, versionCode, and versionName directly from the APK
+          BADGING="$("$AAPT2" dump badging "$RAW_APK")"
+          METADATA_JSON="$(BADGING="$BADGING" OUTPUT_META="$OUTPUT_META" EXPECTED_APP_ID="$EXPECTED_APPLICATION_ID" python3 - <<'PY'
+          import json, os, re, sys
+
+          badging = os.environ["BADGING"]
+          expected_app_id = os.environ["EXPECTED_APP_ID"]
+          output_meta_path = os.environ.get("OUTPUT_META", "")
+
+          m = re.search(
+              r"^package:\s+name='([^']+)'\s+versionCode='([^']+)'\s+versionName='([^']*)'",
+              badging,
+              re.MULTILINE,
+          )
+          if not m:
+              print("ERROR: Failed to parse package metadata from aapt2 dump badging.", file=sys.stderr)
+              sys.exit(1)
+
+          pkg_name, vc_raw, version_name = m.group(1), m.group(2), m.group(3).strip()
+
+          if pkg_name != expected_app_id:
+              print(f"ERROR: APK package '{pkg_name}' does not match expected '{expected_app_id}'.", file=sys.stderr)
+              sys.exit(1)
+
+          if not vc_raw.isdigit() or int(vc_raw) <= 0:
+              print(f"ERROR: Invalid versionCode '{vc_raw}' in APK.", file=sys.stderr)
+              sys.exit(1)
+
+          version_code = int(vc_raw)
+
+          if not version_name:
+              print("ERROR: versionName is empty in APK.", file=sys.stderr)
+              sys.exit(1)
+
+          if not re.fullmatch(r"[A-Za-z0-9._+-]{1,40}", version_name):
+              print(f"ERROR: versionName '{version_name}' contains unsafe characters for filenames.", file=sys.stderr)
+              sys.exit(1)
+
+          # Cross-check against AGP output-metadata.json if available
+          if output_meta_path and os.path.isfile(output_meta_path):
+              with open(output_meta_path, "r", encoding="utf-8") as f:
+                  meta = json.load(f)
+              if meta.get("applicationId") and meta["applicationId"] != pkg_name:
+                  print("ERROR: applicationId mismatch between APK and output-metadata.json.", file=sys.stderr)
+                  sys.exit(1)
+              elements = meta.get("elements") or []
+              if elements:
+                  el = elements[0]
+                  if el.get("versionCode") != version_code:
+                      print("ERROR: versionCode mismatch between APK and output-metadata.json.", file=sys.stderr)
+                      sys.exit(1)
+                  if el.get("versionName") != version_name:
+                      print("ERROR: versionName mismatch between APK and output-metadata.json.", file=sys.stderr)
+                      sys.exit(1)
+
+          print(json.dumps({
+              "packageName": pkg_name,
+              "versionCode": version_code,
+              "versionName": version_name,
+          }))
+          PY
+          )"
+
+          VERSION_CODE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["versionCode"])' "$METADATA_JSON")"
+          VERSION_NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["versionName"])' "$METADATA_JSON")"
+          PACKAGE_NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["packageName"])' "$METADATA_JSON")"
+
+          # Warn (do not fail) when tag version differs from APK versionName (e.g., tag v1.0.0 with versionName 1.0)
+          TAG_VERSION="${TAG#v}"
+          if [[ "$TAG_VERSION" != "$VERSION_NAME" ]]; then
+            echo "::warning::Release tag '${TAG}' differs from APK versionName '${VERSION_NAME}'. Naming APK from actual APK metadata."
+          fi
+
+          DIST_DIR="${RUNNER_TEMP}/brvo-release-dist"
+          rm -rf "$DIST_DIR"
+          mkdir -p "$DIST_DIR"
+
+          APK_FILENAME="BRVO-v${VERSION_NAME}-vc${VERSION_CODE}.apk"
+          APK_PATH="${DIST_DIR}/${APK_FILENAME}"
+          CHECKSUM_FILENAME="${APK_FILENAME}.sha256"
+          CHECKSUM_PATH="${DIST_DIR}/${CHECKSUM_FILENAME}"
+          MANIFEST_PATH="${DIST_DIR}/${MANIFEST_FILENAME}"
+
+          cp "$RAW_APK" "$APK_PATH"
+
+          # Generate SHA-256 checksum file and lowercase 64-char hex digest
+          (cd "$DIST_DIR" && sha256sum "$APK_FILENAME" > "$CHECKSUM_FILENAME")
+          APK_SHA256="$(awk '{print tolower($1)}' "$CHECKSUM_PATH")"
+
+          if [[ ! "$APK_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "::error::Generated SHA-256 checksum is invalid: '${APK_SHA256}'."
+            exit 1
+          fi
+
+          # Preserve existing release notes when re-running for an already-created release.
+          # Leave releaseNotes omitted if body is empty so BR@VO falls back to notes edited in GitHub UI.
+          EXISTING_BODY=""
+          if EXISTING_JSON="$(gh release view "$TAG" --repo "$REPO" --json body,isDraft,isPrerelease 2>/dev/null)"; then
+            EXISTING_BODY="$(printf '%s' "$EXISTING_JSON" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("body") or "").strip())')"
+            IS_DRAFT="$(printf '%s' "$EXISTING_JSON" | python3 -c 'import json,sys; print(str(bool(json.load(sys.stdin).get("isDraft"))).lower())')"
+            IS_PRE="$(printf '%s' "$EXISTING_JSON" | python3 -c 'import json,sys; print(str(bool(json.load(sys.stdin).get("isPrerelease"))).lower())')"
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              echo "::warning::Release '${TAG}' is currently a Draft. BR@VO's in-app updater ignores draft releases until published."
+            fi
+            if [[ "$IS_PRE" == "true" ]]; then
+              echo "::warning::Release '${TAG}' is marked as a Pre-release. BR@VO's in-app updater skips pre-releases."
+            fi
+          fi
+
+          # Generate authoritative update-manifest.json matching GitHubReleaseParser.parseManifestJson
+          MANIFEST_PATH="$MANIFEST_PATH" \
+          VERSION_CODE="$VERSION_CODE" \
+          VERSION_NAME="$VERSION_NAME" \
+          APK_FILENAME="$APK_FILENAME" \
+          APK_SHA256="$APK_SHA256" \
+          EXISTING_BODY="$EXISTING_BODY" \
+          python3 - <<'PY'
+          import json, os, re, sys
+
+          manifest = {
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "versionName": os.environ["VERSION_NAME"],
+              "apkName": os.environ["APK_FILENAME"],
+              "sha256": os.environ["APK_SHA256"],
+          }
+
+          raw_body = os.environ.get("EXISTING_BODY", "").replace("\r\n", "\n")
+          if raw_body:
+              cleaned_lines = [
+                  line for line in raw_body.splitlines()
+                  if not re.match(r"^\s*(?:<!--.*?-->|version[ _-]?code\s*[:=]\s*\d+)\s*$", line, re.IGNORECASE)
+              ]
+              cleaned = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()[:6000]
+              if cleaned:
+                  manifest["releaseNotes"] = cleaned
+
+          path = os.environ["MANIFEST_PATH"]
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+
+          # Self-validate manifest
+          with open(path, "r", encoding="utf-8") as f:
+              check = json.load(f)
+          assert isinstance(check["versionCode"], int) and check["versionCode"] > 0
+          assert check["versionName"] == os.environ["VERSION_NAME"]
+          assert check["apkName"] == os.environ["APK_FILENAME"]
+          assert re.fullmatch(r"[a-f0-9]{64}", check["sha256"])
+          print("Validated update-manifest.json:", json.dumps(check))
+          PY
+
+          echo "dist_dir=${DIST_DIR}" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "checksum_filename=${CHECKSUM_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "package_name=${PACKAGE_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Create release (if missing) and upload APK, manifest, and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.resolve_tag.outputs.tag }}
+          DIST_DIR: ${{ steps.package.outputs.dist_dir }}
+          APK_FILENAME: ${{ steps.package.outputs.apk_filename }}
+          CHECKSUM_FILENAME: ${{ steps.package.outputs.checksum_filename }}
+          VERSION_NAME: ${{ steps.package.outputs.version_name }}
+          VERSION_CODE: ${{ steps.package.outputs.version_code }}
+          APK_SHA256: ${{ steps.package.outputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+
+          APK_FILE="${DIST_DIR}/${APK_FILENAME}"
+          MANIFEST_FILE="${DIST_DIR}/${MANIFEST_FILENAME}"
+          CHECKSUM_FILE="${DIST_DIR}/${CHECKSUM_FILENAME}"
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release '${TAG}' already exists. Reusing it without creating a duplicate or modifying unrelated assets."
+          else
+            echo "Creating new public GitHub Release for tag '${TAG}'..."
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --verify-tag \
+              --title "BR@VO v${VERSION_NAME}" \
+              --generate-notes
+          fi
+
+          # Upload only our three build outputs (--clobber replaces only same-named assets, preserving unrelated assets)
+          gh release upload "$TAG" \
+            "$APK_FILE" \
+            "$MANIFEST_FILE" \
+            "$CHECKSUM_FILE" \
+            --repo "$REPO" \
+            --clobber
+
+          # Confirm both APK and manifest (plus checksum) are uploaded and non-empty
+          ASSETS_JSON="$(gh release view "$TAG" --repo "$REPO" --json assets)"
+          ASSETS_JSON="$ASSETS_JSON" \
+          EXPECTED_APK="$APK_FILENAME" \
+          EXPECTED_MANIFEST="$MANIFEST_FILENAME" \
+          EXPECTED_CHECKSUM="$CHECKSUM_FILENAME" \
+          python3 - <<'PY'
+          import json, os, sys
+
+          assets = json.loads(os.environ["ASSETS_JSON"]).get("assets") or []
+          by_name = {a.get("name"): a for a in assets}
+
+          for required in (
+              os.environ["EXPECTED_APK"],
+              os.environ["EXPECTED_MANIFEST"],
+              os.environ["EXPECTED_CHECKSUM"],
+          ):
+              asset = by_name.get(required)
+              if not asset:
+                  print(f"ERROR: Uploaded asset '{required}' is missing from release.", file=sys.stderr)
+                  sys.exit(1)
+              if int(asset.get("size") or 0) <= 0:
+                  print(f"ERROR: Uploaded asset '{required}' has size 0.", file=sys.stderr)
+                  sys.exit(1)
+              print(f"Verified release asset: {required} ({asset['size']} bytes)")
+          PY
+
+          # Write human-readable release summary
+          {
+            echo "### BR@VO Release Published"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Release Tag | \`${TAG}\` |"
+            echo "| Package Name | \`${EXPECTED_APPLICATION_ID}\` |"
+            echo "| Version Name | \`${VERSION_NAME}\` |"
+            echo "| Version Code | \`${VERSION_CODE}\` |"
+            echo "| APK Asset | \`${APK_FILENAME}\` |"
+            echo "| Manifest Asset | \`${MANIFEST_FILENAME}\` |"
+            echo "| Checksum Asset | \`${CHECKSUM_FILENAME}\` |"
+            echo "| SHA-256 | \`${APK_SHA256}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up decoded keystore and temporary files
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/brvo-upload-key.jks"
+          rm -rf "${RUNNER_TEMP}/brvo-release-dist"
