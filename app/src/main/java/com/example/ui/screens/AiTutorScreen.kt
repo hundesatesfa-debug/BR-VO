@@ -32,12 +32,15 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,60 +100,68 @@ fun AiTutorScreen(
                 .widthIn(max = 640.dp),
         ) {
             // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
+                Column {
+                    Row(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
-                                ),
-                            ),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "AI Tutor",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "Ask any Physics, Biology, or Geography question",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "AI Tutor",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Physics, Biology & Geography help",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
 
-                if (tutorState.messages.isNotEmpty()) {
-                    IconButton(
-                        onClick = onClearChat,
-                        modifier = Modifier.testTag("ai_tutor_clear_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = "Clear conversation",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (tutorState.messages.isNotEmpty()) {
+                            IconButton(
+                                onClick = onClearChat,
+                                modifier = Modifier.testTag("ai_tutor_clear_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = "Clear conversation",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
 
@@ -198,6 +209,12 @@ fun AiTutorScreen(
                         items(STARTER_PROMPTS) { prompt ->
                             SuggestionChip(
                                 onClick = { onSendMessage(prompt) },
+                                shape = RoundedCornerShape(999.dp),
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 label = { Text(prompt, style = MaterialTheme.typography.labelLarge) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             )
@@ -228,60 +245,66 @@ fun AiTutorScreen(
             // Input bar
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it.take(MAX_USER_MESSAGE_CHARS) },
-                        placeholder = { Text("Ask any question...") },
-                        shape = RoundedCornerShape(22.dp),
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it.take(MAX_USER_MESSAGE_CHARS) },
+                            placeholder = { Text("Ask any question...") },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (inputText.isNotBlank() && !tutorState.isSending) {
+                                        onSendMessage(inputText)
+                                        inputText = ""
+                                    }
+                                },
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("ai_tutor_input"),
+                        )
+
+                        FilledIconButton(
+                            onClick = {
                                 if (inputText.isNotBlank() && !tutorState.isSending) {
                                     onSendMessage(inputText)
                                     inputText = ""
                                 }
                             },
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ai_tutor_input"),
-                    )
-
-                    FilledIconButton(
-                        onClick = {
-                            if (inputText.isNotBlank() && !tutorState.isSending) {
-                                onSendMessage(inputText)
-                                inputText = ""
+                            enabled = inputText.isNotBlank() && !tutorState.isSending,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                            modifier = Modifier
+                                .size(50.dp)
+                                .testTag("ai_tutor_send_button"),
+                        ) {
+                            if (tutorState.isSending) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            } else {
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send question")
                             }
-                        },
-                        enabled = inputText.isNotBlank() && !tutorState.isSending,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag("ai_tutor_send_button"),
-                    ) {
-                        if (tutorState.isSending) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        } else {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send question")
                         }
                     }
                 }
@@ -311,10 +334,10 @@ private fun ChatBubble(
             else -> MaterialTheme.colorScheme.onSurface
         }
         val shape = RoundedCornerShape(
-            topStart = 20.dp,
-            topEnd = 20.dp,
-            bottomStart = if (message.isUser) 20.dp else 6.dp,
-            bottomEnd = if (message.isUser) 6.dp else 20.dp,
+            topStart = 18.dp,
+            topEnd = 18.dp,
+            bottomStart = if (message.isUser) 18.dp else 4.dp,
+            bottomEnd = if (message.isUser) 4.dp else 18.dp,
         )
 
         Surface(

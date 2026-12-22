@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,6 +52,8 @@ import com.example.data.StudentAnalyticsDetail
 import com.example.data.SubjectAnalysisSummary
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.RankBronze
+import com.example.ui.theme.RankSilver
 
 @Composable
 internal fun CohortKpiStrip(cohort: CohortAnalyticsResult) {
@@ -150,6 +153,16 @@ internal fun SubjectFilterRow(
             FilterChip(
                 selected = selectedSubject == id,
                 onClick = { onSelectSubject(id) },
+                shape = RoundedCornerShape(999.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selectedSubject == id,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
                 label = { Text(label) },
                 modifier = Modifier.testTag("admin_filter_$id"),
             )
@@ -195,8 +208,8 @@ internal fun StudentRankingCard(
 
     val badgeColor = when (displayRank) {
         1 -> MaterialTheme.colorScheme.tertiary
-        2 -> MaterialTheme.colorScheme.secondary
-        3 -> MaterialTheme.colorScheme.primary
+        2 -> RankSilver
+        3 -> RankBronze
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val badgeTextColor = if (displayRank in 1..3) {
@@ -546,22 +559,28 @@ internal fun AdminEmptyRankingsCard() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.EmojiEvents,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EmojiEvents,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             Text(
                 text = "No Exam Attempts Yet",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.height(2.dp))
             Text(
                 text = "When students sign in and complete exams, their scores, retake improvement, rankings, and study advice appear here automatically.",
                 style = MaterialTheme.typography.bodySmall,

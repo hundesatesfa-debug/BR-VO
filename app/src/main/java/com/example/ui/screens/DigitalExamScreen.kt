@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -37,12 +39,15 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Functions
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,11 +67,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.ExamOption
 import com.example.data.ExamQuestion
 import com.example.ui.ActiveExamState
@@ -118,15 +123,19 @@ fun DigitalExamScreen(
             Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
                 TopAppBar(
                     title = {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = exam.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = if (activeState.practiceMode) "Instant Practice • Q${safeIndex + 1}/$total" else "Timed Exam • Q${safeIndex + 1}/$total",
+                                text = if (activeState.practiceMode) {
+                                    "Practice • Question ${safeIndex + 1} of $total"
+                                } else {
+                                    "Question ${safeIndex + 1} of $total"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -141,27 +150,33 @@ fun DigitalExamScreen(
                         }
                     },
                     actions = {
-                        // Timer pill
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (isUrgent) examColors.wrongBg else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            color = if (isUrgent) examColors.wrongBg else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isUrgent) examColors.wrongBorder else MaterialTheme.colorScheme.outlineVariant,
+                            ),
                             modifier = Modifier.padding(end = 4.dp),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Timer,
                                     contentDescription = "Timer",
-                                    tint = if (isUrgent) examColors.wrong else MaterialTheme.colorScheme.primary,
+                                    tint = if (isUrgent) examColors.wrong else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = timerText,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily, fontWeight = FontWeight.Bold),
-                                    color = if (isUrgent) examColors.wrong else MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = if (isUrgent) examColors.wrong else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -170,7 +185,11 @@ fun DigitalExamScreen(
                                 onClick = onOpenConstants,
                                 modifier = Modifier.testTag("exam_constants_button"),
                             ) {
-                                Icon(Icons.Rounded.Functions, contentDescription = "Constants reference")
+                                Icon(
+                                    Icons.Rounded.Functions,
+                                    contentDescription = "Constants reference",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         if (question != null) {
@@ -190,19 +209,21 @@ fun DigitalExamScreen(
                 )
                 LinearProgressIndicator(
                     progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
                     color = if (activeState.practiceMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
             }
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface),
             ) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -214,47 +235,63 @@ fun DigitalExamScreen(
                     OutlinedButton(
                         onClick = { onGoToQuestion(safeIndex - 1) },
                         enabled = safeIndex > 0,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         contentPadding = PaddingValues(horizontal = 14.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("exam_prev_button"),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("exam_prev_button"),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Previous", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Previous",
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
 
                     FilledTonalButton(
                         onClick = { showNavigator = true },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("exam_navigator_button"),
                     ) {
-                        Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "$answeredCount/$total",
+                            text = "$answeredCount / $total answered",
                             style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
+                            maxLines = 1,
                         )
                     }
 
                     if (safeIndex < total - 1) {
                         Button(
                             onClick = { onGoToQuestion(safeIndex + 1) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 18.dp),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("exam_next_button"),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("exam_next_button"),
                         ) {
                             Text("Next")
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     } else {
                         Button(
                             onClick = { showSubmitDialog = true },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                             contentPadding = PaddingValues(horizontal = 18.dp),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("exam_submit_button"),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("exam_submit_button"),
                         ) {
                             Text("Submit")
                         }
@@ -265,8 +302,17 @@ fun DigitalExamScreen(
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         if (question == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text("No questions available in this exam.")
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "No questions available in this exam.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         } else {
             Box(
@@ -277,38 +323,40 @@ fun DigitalExamScreen(
             ) {
                 AnimatedContent(
                     targetState = question,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
                     label = "question_transition",
-                    modifier = Modifier.fillMaxSize().widthIn(max = 620.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp),
                 ) { q ->
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        // Question card
+                        // Calm, high-readability question surface
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                     ) {
                                         Text(
-                                            text = "Q${q.number}",
+                                            text = "Question ${q.number}",
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -317,12 +365,12 @@ fun DigitalExamScreen(
                                     if (!q.sectionLabel.isNullOrBlank()) {
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
                                         ) {
                                             Text(
                                                 text = q.sectionLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                             )
                                         }
@@ -331,17 +379,30 @@ fun DigitalExamScreen(
 
                                 Text(
                                     text = q.prompt,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 16.sp,
+                                        lineHeight = 25.sp,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
 
                                 if (!q.diagramType.isNullOrBlank()) {
-                                    PhysicsDiagram(diagramType = q.diagramType)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Box(modifier = Modifier.padding(10.dp)) {
+                                            PhysicsDiagram(diagramType = q.diagramType)
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        // Answer options
+                        // Calm, tactile option cards
                         val revealFeedback = activeState.practiceMode && !selectedLabel.isNullOrBlank() && q.correctAnswer.isNotBlank()
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             q.options.forEach { option ->
@@ -355,11 +416,10 @@ fun DigitalExamScreen(
                             }
                         }
 
-                        // Instant Practice Feedback Banner
                         if (revealFeedback) {
                             val gotItRight = selectedLabel.equals(q.correctAnswer, ignoreCase = true)
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = if (gotItRight) examColors.correctBg else examColors.wrongBg,
                                 border = BorderStroke(1.dp, if (gotItRight) examColors.correctBorder else examColors.wrongBorder),
                                 modifier = Modifier.fillMaxWidth(),
@@ -373,15 +433,16 @@ fun DigitalExamScreen(
                                         imageVector = if (gotItRight) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
                                         contentDescription = null,
                                         tint = if (gotItRight) examColors.correct else examColors.wrong,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (gotItRight) "Correct!" else "Official answer: ${q.correctAnswer}",
+                                            text = if (gotItRight) "Correct answer" else "Official answer: ${q.correctAnswer}",
                                             style = MaterialTheme.typography.titleSmall,
                                             color = if (gotItRight) examColors.correct else examColors.wrong,
                                         )
                                         Text(
-                                            text = "Full AI explanations are shown after you finish this exam.",
+                                            text = "Full AI explanations are generated after submitting.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -390,18 +451,21 @@ fun DigitalExamScreen(
                             }
                         }
 
-                        // Quick submit button if answered all
                         if (answeredCount == total && safeIndex < total - 1) {
                             OutlinedButton(
                                 onClick = { showSubmitDialog = true },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
                             ) {
-                                Text("Finish & Grade Exam ($answeredCount/$total answered)")
+                                Icon(Icons.Rounded.TaskAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Finish & Grade Exam ($answeredCount/$total)")
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
             }
@@ -423,16 +487,43 @@ fun DigitalExamScreen(
     if (showExitDialog) {
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
-            title = { Text("Leave Exam?") },
-            text = { Text("Your current answers for ${exam.title} will be discarded if you exit before submitting.") },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(26.dp),
+                )
+            },
+            title = { Text("Leave Exam?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "Your current answers for ${exam.title} will be discarded if you leave before submitting.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    showExitDialog = false
-                    onExit()
-                }) { Text("Exit", color = MaterialTheme.colorScheme.error) }
+                TextButton(
+                    onClick = {
+                        showExitDialog = false
+                        onExit()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Exit", color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) { Text("Keep Going") }
+                Button(
+                    onClick = { showExitDialog = false },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Keep Going")
+                }
             },
         )
     }
@@ -441,24 +532,47 @@ fun DigitalExamScreen(
         val unanswered = (total - answeredCount).coerceAtLeast(0)
         AlertDialog(
             onDismissRequest = { showSubmitDialog = false },
-            title = { Text("Submit Exam?") },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.TaskAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(26.dp),
+                )
+            },
+            title = { Text("Submit Exam?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
                     if (unanswered > 0) {
-                        "You have $unanswered unanswered question(s). Submit now to see your score and official answer key?"
+                        "You have $unanswered unanswered question${if (unanswered == 1) "" else "s"}. Submit now to see your score and official answer key?"
                     } else {
-                        "All $total questions answered. Ready to grade your exam?"
+                        "All $total questions are answered. Ready to grade your exam?"
                     },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    showSubmitDialog = false
-                    onSubmit()
-                }) { Text("Submit & Grade") }
+                Button(
+                    onClick = {
+                        showSubmitDialog = false
+                        onSubmit()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Submit & Grade")
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showSubmitDialog = false }) { Text("Review") }
+                TextButton(
+                    onClick = { showSubmitDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Review")
+                }
             },
         )
     }
@@ -473,50 +587,58 @@ private fun ExamOptionCard(
     onClick: () -> Unit,
 ) {
     val examColors = LocalExamColors.current
-    val bgColor = when {
+    val targetBg = when {
         revealFeedback && isCorrectAnswer -> examColors.correctBg
         revealFeedback && isSelected && !isCorrectAnswer -> examColors.wrongBg
         isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
         else -> MaterialTheme.colorScheme.surface
     }
-    val borderColor = when {
+    val targetBorder = when {
         revealFeedback && isCorrectAnswer -> examColors.correctBorder
         revealFeedback && isSelected && !isCorrectAnswer -> examColors.wrongBorder
         isSelected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outlineVariant
     }
-    val pillBg = when {
+    val targetPillBg = when {
         revealFeedback && isCorrectAnswer -> examColors.correct
         revealFeedback && isSelected && !isCorrectAnswer -> examColors.wrong
         isSelected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val pillFg = when {
+    val targetPillFg = when {
         revealFeedback && (isCorrectAnswer || isSelected) -> MaterialTheme.colorScheme.surface
         isSelected -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }
 
+    val bgColor by animateColorAsState(targetBg, tween(160), label = "option_bg")
+    val borderColor by animateColorAsState(targetBorder, tween(160), label = "option_border")
+    val pillBg by animateColorAsState(targetPillBg, tween(160), label = "option_pill_bg")
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bgColor,
-        border = BorderStroke(if (isSelected || (revealFeedback && isCorrectAnswer)) 2.dp else 1.dp, borderColor),
+        border = BorderStroke(
+            width = if (isSelected || (revealFeedback && isCorrectAnswer)) 1.75.dp else 1.dp,
+            color = borderColor,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("option_${option.label}"),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(pillBg),
                 contentAlignment = Alignment.Center,
@@ -524,19 +646,29 @@ private fun ExamOptionCard(
                 Text(
                     text = option.label,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = pillFg,
+                    color = targetPillFg,
                 )
             }
             Text(
                 text = option.text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             if (revealFeedback && isCorrectAnswer) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = "Correct option", tint = examColors.correct, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = "Correct option",
+                    tint = examColors.correct,
+                    modifier = Modifier.size(20.dp),
+                )
             } else if (revealFeedback && isSelected && !isCorrectAnswer) {
-                Icon(Icons.Rounded.Cancel, contentDescription = "Incorrect option", tint = examColors.wrong, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Rounded.Cancel,
+                    contentDescription = "Incorrect option",
+                    tint = examColors.wrong,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

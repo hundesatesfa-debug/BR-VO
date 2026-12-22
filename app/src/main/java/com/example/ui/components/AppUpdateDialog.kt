@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -81,17 +84,26 @@ fun AppUpdateDialog(
                 onLater()
             }
         },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
         icon = {
-            Icon(
-                imageVector = headerIcon,
-                contentDescription = null,
-                tint = if (status is UpdateStatus.Error) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier.size(30.dp),
-            )
+            val isErr = status is UpdateStatus.Error
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(
+                        if (isErr) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = headerIcon,
+                    contentDescription = null,
+                    tint = if (isErr) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         },
         title = {
             Text(
@@ -108,8 +120,9 @@ fun AppUpdateDialog(
             ) {
                 // Version pill
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -121,23 +134,29 @@ fun AppUpdateDialog(
                             Text(
                                 text = "New version: v${release.versionName}",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Installed: v${state.currentVersionName} (Build ${state.currentVersionCode}) → Build ${release.versionCode}",
+                                text = "Installed: v${state.currentVersionName} (${state.currentVersionCode}) → Build ${release.versionCode}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (release.apkSizeBytes > 0L) {
-                            Text(
-                                text = formatMegabytes(release.apkSizeBytes),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = MonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = formatMegabytes(release.apkSizeBytes),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -291,6 +310,7 @@ fun AppUpdateDialog(
                 is UpdateStatus.UpdateAvailable -> {
                     Button(
                         onClick = onUpdateNow,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("update_now_button"),
@@ -303,6 +323,7 @@ fun AppUpdateDialog(
                     if (status.canRetry) {
                         Button(
                             onClick = onUpdateNow,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("update_retry_button"),
@@ -315,6 +336,7 @@ fun AppUpdateDialog(
                 is UpdateStatus.ReadyToInstall -> {
                     Button(
                         onClick = onInstallNow,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("update_install_button"),
@@ -326,6 +348,7 @@ fun AppUpdateDialog(
                 is UpdateStatus.PermissionRequired -> {
                     Button(
                         onClick = onOpenInstallPermission,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("update_open_settings_button"),

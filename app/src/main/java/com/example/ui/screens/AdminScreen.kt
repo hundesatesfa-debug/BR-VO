@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -166,23 +167,30 @@ fun AdminScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .padding(24.dp)
                                 .widthIn(max = 460.dp)
                                 .align(Alignment.Center),
                         ) {
                             Column(
-                                modifier = Modifier.padding(22.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(26.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(34.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .background(MaterialTheme.colorScheme.errorContainer, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
                                 Text(
                                     text = "Admin Access Required",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -194,6 +202,7 @@ fun AdminScreen(
                                 )
                                 OutlinedButton(
                                     onClick = onRefresh,
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.testTag("admin_retry_button"),
                                 ) {
                                     Text("Retry")
@@ -372,12 +381,22 @@ fun AdminScreen(
                         if (showReleaseDialog) {
                             AlertDialog(
                                 onDismissRequest = { showReleaseDialog = false },
+                                shape = RoundedCornerShape(24.dp),
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 icon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Publish,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Publish,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 },
                                 title = { Text("Release Analysis to Students") },
                                 text = {
@@ -392,6 +411,7 @@ fun AdminScreen(
                                             onValueChange = { releaseTitleInput = it.take(120) },
                                             label = { Text("Release Title") },
                                             singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("admin_release_title_input"),
@@ -405,6 +425,7 @@ fun AdminScreen(
                                             onReleaseAnalysis(releaseTitleInput)
                                         },
                                         enabled = cohort.rankedStudents.isNotEmpty() && !isReleasing,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.testTag("admin_confirm_release_button"),
                                     ) {
                                         Text("Release Now")
@@ -435,13 +456,12 @@ private fun ReleaseControlCard(
     val examColors = LocalExamColors.current
     val isLive = currentRelease?.isReleased == true
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
             color = if (isLive) examColors.correctBorder else MaterialTheme.colorScheme.outlineVariant,
         ),
-        shadowElevation = 3.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -502,6 +522,7 @@ private fun ReleaseControlCard(
                 Button(
                     onClick = onOpenReleaseDialog,
                     enabled = rankedCount > 0 && !isReleasing,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("admin_release_analysis_button"),
@@ -526,6 +547,8 @@ private fun ReleaseControlCard(
                     OutlinedButton(
                         onClick = onUnrelease,
                         enabled = !isReleasing,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.testTag("admin_hide_release_button"),
                     ) {
                         Icon(
@@ -606,7 +629,7 @@ private fun GradeBreakdownCard(
     socialCount: Int,
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -658,7 +681,7 @@ private fun AiPlanCacheCard(
 ) {
     val examColors = LocalExamColors.current
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -718,34 +741,42 @@ private fun AdminSummaryCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(tint.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+            }
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineLarge.copy(
+                style = MaterialTheme.typography.headlineMedium.copy(
                     fontFamily = MonoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = tint,
-            )
-            Text(
-                text = sublabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = tint,
+                )
+                Text(
+                    text = sublabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

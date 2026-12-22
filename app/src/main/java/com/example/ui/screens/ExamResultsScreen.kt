@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -48,6 +49,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -199,15 +202,31 @@ fun ExamResultsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Exam Results", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBackToExams, modifier = Modifier.testTag("results_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to exams")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+            Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "Exam Results",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = result.examTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBackToExams, modifier = Modifier.testTag("results_back_button")) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to exams")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
@@ -227,27 +246,32 @@ fun ExamResultsScreen(
                 // Hero score card
                 item {
                     Surface(
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        tonalElevation = 1.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier.padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Text(
-                                text = result.examTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = gaugeColor.copy(alpha = 0.12f),
+                            ) {
+                                Text(
+                                    text = gradeLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = gaugeColor,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
 
-                            Box(modifier = Modifier.size(148.dp), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.size(144.dp), contentAlignment = Alignment.Center) {
                                 val trackColor = MaterialTheme.colorScheme.surfaceVariant
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+                                    val stroke = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round)
                                     drawArc(
                                         color = trackColor,
                                         startAngle = 0f,
@@ -266,22 +290,19 @@ fun ExamResultsScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = "$percent%",
-                                        style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFontFamily),
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = "${result.correctCount}/${result.scoredQuestions}",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "${result.correctCount} / ${result.scoredQuestions}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-
-                            Text(
-                                text = gradeLabel,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = gaugeColor,
-                            )
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -292,11 +313,17 @@ fun ExamResultsScreen(
                                 MetricPill("Skipped", "${result.skippedCount}", examColors.skipped, examColors.skippedBg, Modifier.weight(1f))
                             }
 
-                            Text(
-                                text = "Completed in $timeLabel",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            ) {
+                                Text(
+                                    text = "Completed in $timeLabel",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
 
                             // Cloud sync status or registration prompt
                             if (isUnlocked) {
@@ -353,7 +380,8 @@ fun ExamResultsScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = onRetry,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("results_retry_button"),
                                 ) {
                                     Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -363,7 +391,7 @@ fun ExamResultsScreen(
                                 if (nextExam != null) {
                                     Button(
                                         onClick = { onOpenNextExam(nextExam) },
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("results_next_exam_button"),
                                     ) {
                                         Text(if (isUnlocked || nextExam.isFree) "Next Exam" else "Unlock Next")
@@ -373,7 +401,7 @@ fun ExamResultsScreen(
                                 } else {
                                     Button(
                                         onClick = onBackToExams,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     ) {
                                         Text("All Exams")
@@ -408,12 +436,12 @@ fun ExamResultsScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Answer Key & AI Explanations",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "Answer Review & Explanations",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Wrong & skipped answers are explained automatically. Tap Explain on any correct answer to learn more.",
+                            text = "Wrong and skipped items are explained automatically. Tap Explain on any correct item to review further.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -428,6 +456,16 @@ fun ExamResultsScreen(
                                 FilterChip(
                                     selected = filter == f,
                                     onClick = { filter = f },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = filter == f,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    ),
                                     label = { Text("${f.label} ($count)") },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -479,12 +517,22 @@ fun ExamResultsScreen(
     if (savedPdfForPrompt != null && savedPdfForPrompt.examId == result.examId) {
         AlertDialog(
             onDismissRequest = onDismissPdfPrompt,
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
             icon = {
-                Icon(
-                    imageVector = Icons.Rounded.PictureAsPdf,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             },
             title = { Text("Your Review PDF Is Ready") },
             text = {
@@ -538,6 +586,8 @@ fun ExamResultsScreen(
     pdfPendingDelete?.let { pdf ->
         AlertDialog(
             onDismissRequest = { pdfPendingDelete = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Delete Review PDF?") },
             text = {
                 Text("This will permanently remove \"${pdf.examTitle}\" review PDF from your device.")
@@ -578,25 +628,32 @@ private fun ReviewPdfActionCard(
     onRequestDelete: (SavedStudyPdf) -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PictureAsPdf,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(26.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
@@ -693,8 +750,9 @@ private fun MetricPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.16f)),
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
@@ -948,11 +1006,11 @@ private fun AiExplanationContainer(
 ) {
     val examColors = LocalExamColors.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isError) examColors.wrongBg else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isError) examColors.wrongBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isError) examColors.wrong.copy(alpha = 0.35f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
+            color = if (isError) examColors.wrong.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {

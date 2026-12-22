@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -64,12 +65,11 @@ import com.example.data.SubjectAnalysisSummary
 import com.example.data.TopicAdviceItem
 import com.example.data.UiState
 import com.example.ui.components.PeachWaveBackdrop
-import com.example.ui.theme.GradPhysicsEnd
-import com.example.ui.theme.GradPhysicsStart
+import com.example.ui.theme.GradNaturalEnd
+import com.example.ui.theme.GradNaturalStart
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
 import java.text.DateFormat
-import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -307,8 +307,8 @@ private fun HeroRankCard(
     val deltaLabel = if (detail.hasRetakes) "Retake Gain" else "Score Trend"
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(22.dp),
+        shadowElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_analysis_hero_card"),
@@ -316,7 +316,7 @@ private fun HeroRankCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(GradPhysicsStart, GradPhysicsEnd)))
+                .background(Brush.linearGradient(listOf(GradNaturalStart, GradNaturalEnd)))
                 .padding(22.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -424,8 +424,9 @@ private fun HeroMetricPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.2f),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -507,7 +508,7 @@ private fun StudentSubjectSummaryCard(summary: SubjectAnalysisSummary) {
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
             )
 
@@ -686,7 +687,7 @@ private fun AnalysisStateCard(
     onAction: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
@@ -694,16 +695,23 @@ private fun AnalysisStateCard(
             .widthIn(max = 440.dp),
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -716,9 +724,11 @@ private fun AnalysisStateCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             OutlinedButton(
                 onClick = onAction,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.testTag(actionTag),
             ) {
                 Text(actionLabel)

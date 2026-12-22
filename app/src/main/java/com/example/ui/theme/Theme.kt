@@ -70,7 +70,7 @@ private val ApexLightColorScheme = lightColorScheme(
     error = WrongCrimson,
     onError = Color.White,
     errorContainer = WrongCrimsonBg,
-    onErrorContainer = Color(0xFF7F1D1D),
+    onErrorContainer = OnErrorLightContainer,
     background = LightBackground,
     onBackground = LightOnSurface,
     surface = LightSurface,
@@ -83,21 +83,21 @@ private val ApexLightColorScheme = lightColorScheme(
 
 private val ApexDarkColorScheme = darkColorScheme(
     primary = DarkIndigoPrimary,
-    onPrimary = Color(0xFF2C1003),
+    onPrimary = DarkOnPrimary,
     primaryContainer = DarkIndigoContainer,
-    onPrimaryContainer = Color(0xFFFFDBC7),
+    onPrimaryContainer = DarkOnPrimaryContainer,
     secondary = TealNaturalLight,
-    onSecondary = Color(0xFF022C2B),
+    onSecondary = DarkOnSecondary,
     secondaryContainer = DarkTealContainer,
-    onSecondaryContainer = Color(0xFF99F6E4),
+    onSecondaryContainer = DarkOnSecondaryContainer,
     tertiary = AmberSocialLight,
-    onTertiary = Color(0xFF422006),
+    onTertiary = DarkOnTertiary,
     tertiaryContainer = DarkAmberContainer,
-    onTertiaryContainer = Color(0xFFFDE68A),
+    onTertiaryContainer = DarkOnTertiaryContainer,
     error = DarkWrongCrimson,
-    onError = Color(0xFF450A0A),
+    onError = DarkOnError,
     errorContainer = DarkWrongCrimsonBg,
-    onErrorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = OnErrorDarkContainer,
     background = DarkBackground,
     onBackground = DarkOnSurface,
     surface = DarkSurface,
@@ -110,9 +110,9 @@ private val ApexDarkColorScheme = darkColorScheme(
 
 val ApexShapes = Shapes(
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable

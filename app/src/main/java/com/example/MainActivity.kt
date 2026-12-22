@@ -6,9 +6,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -16,14 +28,22 @@ import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -88,11 +108,62 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             ApexExamTheme(darkTheme = isDarkTheme) {
-                ApexExamApp(
-                    viewModel = viewModel,
-                    isDarkTheme = isDarkTheme,
+                var showSplash by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(450L)
+                    showSplash = false
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ApexExamApp(
+                        viewModel = viewModel,
+                        isDarkTheme = isDarkTheme,
+                    )
+                    AnimatedVisibility(
+                        visible = showSplash,
+                        exit = fadeOut(animationSpec = tween(300)),
+                    ) {
+                        BravoSplashOverlay()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BravoSplashOverlay() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_bravo_foreground),
+                    contentDescription = "BR@VO",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(84.dp),
                 )
             }
+            Text(
+                text = "BR@VO",
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "Grade 12 Digital ESSLCE Prep",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -259,43 +330,59 @@ private fun ApexExamApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    NavigationBarItem(
-                        selected = uiState.currentScreen == AppScreen.Home,
-                        onClick = { viewModel.switchTopTab(AppScreen.Home) },
-                        icon = {
-                            Icon(
-                                imageVector = if (uiState.currentScreen == AppScreen.Home) Icons.Rounded.School else Icons.Outlined.School,
-                                contentDescription = "Explore streams",
-                            )
-                        },
-                        label = { Text("Explore") },
-                        modifier = Modifier.testTag("nav_explore"),
-                    )
-                    NavigationBarItem(
-                        selected = uiState.currentScreen == AppScreen.AiTutor,
-                        onClick = { viewModel.switchTopTab(AppScreen.AiTutor) },
-                        icon = {
-                            Icon(
-                                imageVector = if (uiState.currentScreen == AppScreen.AiTutor) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome,
-                                contentDescription = "AI Tutor",
-                            )
-                        },
-                        label = { Text("AI Tutor") },
-                        modifier = Modifier.testTag("nav_ai_tutor"),
-                    )
-                    NavigationBarItem(
-                        selected = uiState.currentScreen == AppScreen.Bookmarks,
-                        onClick = { viewModel.switchTopTab(AppScreen.Bookmarks) },
-                        icon = {
-                            Icon(
-                                imageVector = if (uiState.currentScreen == AppScreen.Bookmarks) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                                contentDescription = "Saved and history",
-                            )
-                        },
-                        label = { Text("Saved") },
-                        modifier = Modifier.testTag("nav_saved"),
-                    )
+                val navColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        NavigationBarItem(
+                            selected = uiState.currentScreen == AppScreen.Home,
+                            onClick = { viewModel.switchTopTab(AppScreen.Home) },
+                            colors = navColors,
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.currentScreen == AppScreen.Home) Icons.Rounded.School else Icons.Outlined.School,
+                                    contentDescription = "Explore streams",
+                                )
+                            },
+                            label = { Text("Explore", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)) },
+                            modifier = Modifier.testTag("nav_explore"),
+                        )
+                        NavigationBarItem(
+                            selected = uiState.currentScreen == AppScreen.AiTutor,
+                            onClick = { viewModel.switchTopTab(AppScreen.AiTutor) },
+                            colors = navColors,
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.currentScreen == AppScreen.AiTutor) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome,
+                                    contentDescription = "AI Tutor",
+                                )
+                            },
+                            label = { Text("AI Tutor", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)) },
+                            modifier = Modifier.testTag("nav_ai_tutor"),
+                        )
+                        NavigationBarItem(
+                            selected = uiState.currentScreen == AppScreen.Bookmarks,
+                            onClick = { viewModel.switchTopTab(AppScreen.Bookmarks) },
+                            colors = navColors,
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.currentScreen == AppScreen.Bookmarks) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = "Saved and history",
+                                )
+                            },
+                            label = { Text("Saved", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)) },
+                            modifier = Modifier.testTag("nav_saved"),
+                        )
+                    }
                 }
             }
         },

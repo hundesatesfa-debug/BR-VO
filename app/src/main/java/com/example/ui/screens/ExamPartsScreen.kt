@@ -24,14 +24,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Functions
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ExamPart
 import com.example.data.ExamProgressRecord
@@ -58,12 +63,7 @@ import com.example.ui.components.BestScoreBadge
 import com.example.ui.components.FreeBadge
 import com.example.ui.components.LockedBadge
 import com.example.ui.components.PeachWaveBackdrop
-import com.example.ui.theme.GradBiologyEnd
-import com.example.ui.theme.GradBiologyStart
-import com.example.ui.theme.GradGeographyEnd
-import com.example.ui.theme.GradGeographyStart
-import com.example.ui.theme.GradPhysicsEnd
-import com.example.ui.theme.GradPhysicsStart
+import com.example.ui.components.subjectGradientColors
 import com.example.ui.theme.MonoFontFamily
 
 private enum class ExamFilter(val label: String) {
@@ -91,16 +91,7 @@ fun ExamPartsScreen(
     BackHandler(onBack = onBack)
 
     val isPhysics = subjectId == "physics"
-    val accentStart = when (subjectId) {
-        "geography" -> GradGeographyStart
-        "biology" -> GradBiologyStart
-        else -> GradPhysicsStart
-    }
-    val accentEnd = when (subjectId) {
-        "geography" -> GradGeographyEnd
-        "biology" -> GradBiologyEnd
-        else -> GradPhysicsEnd
-    }
+    val (accentStart, _) = subjectGradientColors(subjectId)
 
     var selectedFilter by remember(subjectId) { mutableStateOf(ExamFilter.ALL) }
     val filteredParts = remember(examParts, selectedFilter, progressMap) {
@@ -126,7 +117,7 @@ fun ExamPartsScreen(
                         Column {
                             Text(subjectTitle, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                             Text(
-                                text = "${examParts.size} parts • ${examParts.sumOf { it.questions.size }} digital questions",
+                                text = "${examParts.size} parts • ${examParts.sumOf { it.questions.size }} questions",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -147,9 +138,7 @@ fun ExamPartsScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                    ),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },
             containerColor = Color.Transparent,
@@ -160,133 +149,194 @@ fun ExamPartsScreen(
                     .padding(innerPadding),
                 contentAlignment = Alignment.TopCenter,
             ) {
-            when {
-                isLoading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-                loadError != null -> {
-                    Text(
-                        text = loadError,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(24.dp).align(Alignment.Center),
-                    )
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 600.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (!isSignedIn) {
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(onClick = onOpenSignIn)
-                                        .testTag("unlock_all_banner"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                when {
+                    isLoading -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(strokeWidth = 2.5.dp)
+                            Text(
+                                text = "Loading exams...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    loadError != null -> {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .padding(24.dp)
+                                .widthIn(max = 420.dp)
+                                .align(Alignment.Center),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                                Text(
+                                    text = "Couldn't load exams",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                )
+                                Text(
+                                    text = loadError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 620.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (!isSignedIn) {
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable(onClick = onOpenSignIn)
+                                            .testTag("unlock_all_banner"),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Lock,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Part 1 is free without registering",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            )
-                                            Text(
-                                                text = if (isPhysics) {
-                                                    "Tap to register your student info (or sign in with Google) to unlock Exams 2–14 & Worksheet."
-                                                } else {
-                                                    "Tap to register your student info (or sign in with Google) to unlock Exams 2–${examParts.size}."
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Lock,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.tertiary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Part 1 is free without registering",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                )
+                                                Text(
+                                                    text = if (isPhysics) {
+                                                        "Register once to unlock Exams 2–14 and the Worksheet."
+                                                    } else {
+                                                        "Register once to unlock Exams 2–${examParts.size}."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Rounded.ChevronRight,
+                                                contentDescription = "Unlock exams",
+                                                tint = MaterialTheme.colorScheme.tertiary,
                                             )
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(ExamFilter.entries) { filter ->
-                                    FilterChip(
-                                        selected = selectedFilter == filter,
-                                        onClick = { selectedFilter = filter },
-                                        label = { Text(filter.label, style = MaterialTheme.typography.labelLarge) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        if (filteredParts.isEmpty()) {
                             item {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Assignment,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(32.dp),
-                                        )
-                                        Text(
-                                            text = "No exams match this filter yet",
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
-                                        Text(
-                                            text = "Complete an exam while signed in to track it here.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(ExamFilter.entries) { filter ->
+                                        val selected = selectedFilter == filter
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { selectedFilter = filter },
+                                            label = { Text(filter.label, style = MaterialTheme.typography.labelLarge) },
+                                            shape = RoundedCornerShape(999.dp),
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            ),
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                         )
                                     }
                                 }
                             }
-                        } else {
-                            items(filteredParts, key = { it.id }) { part ->
-                                val isUnlocked = part.isFree || isSignedIn
-                                val progress = progressMap[part.id]
-                                ExamPartCard(
-                                    part = part,
-                                    isUnlocked = isUnlocked,
-                                    progress = progress,
-                                    accentStart = accentStart,
-                                    accentEnd = accentEnd,
-                                    onClick = { onSelectExam(part) },
-                                )
-                            }
-                        }
 
-                        item { Spacer(Modifier.height(16.dp)) }
+                            if (filteredParts.isEmpty()) {
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(28.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Assignment,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(32.dp),
+                                            )
+                                            Text(
+                                                text = "No exams match this filter yet",
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
+                                            Text(
+                                                text = "Complete an exam to track your score history here.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(filteredParts, key = { it.id }) { part ->
+                                    val isUnlocked = part.isFree || isSignedIn
+                                    val progress = progressMap[part.id]
+                                    ExamPartCard(
+                                        part = part,
+                                        isUnlocked = isUnlocked,
+                                        progress = progress,
+                                        accentColor = accentStart,
+                                        onClick = { onSelectExam(part) },
+                                    )
+                                }
+                            }
+
+                            item { Spacer(Modifier.height(16.dp)) }
+                        }
                     }
                 }
             }
         }
     }
-}
 }
 
 @Composable
@@ -294,36 +344,36 @@ private fun ExamPartCard(
     part: ExamPart,
     isUnlocked: Boolean,
     progress: ExamProgressRecord?,
-    accentStart: Color,
-    accentEnd: Color,
+    accentColor: Color,
     onClick: () -> Unit,
 ) {
-    val numberBrush = when {
-        part.isFree -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(accentStart, accentEnd))
-        isUnlocked -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary))
-        else -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
+    val tileBg = when {
+        part.isFree -> accentColor
+        isUnlocked -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val badgeFg = when {
+    val tileFg = when {
         part.isFree -> Color.White
-        isUnlocked -> MaterialTheme.colorScheme.onPrimary
+        isUnlocked -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("exam_part_card_${part.partNumber}"),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            width = if (part.isFree) 1.5.dp else 1.dp,
-            color = if (part.isFree) accentStart.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+            width = 1.dp,
+            color = if (part.isFree) accentColor.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
         ),
-        shadowElevation = if (isUnlocked) 3.dp else 1.dp,
+        shadowElevation = if (isUnlocked) 1.dp else 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -333,49 +383,54 @@ private fun ExamPartCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(numberBrush),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tileBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = if (part.isWorksheet) "WS" else part.partNumber.toString().padStart(2, '0'),
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily, fontWeight = FontWeight.Bold),
-                        color = badgeFg,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = tileFg,
                     )
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = part.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = part.title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = part.topicSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 Icon(
                     imageVector = when {
                         !isUnlocked -> Icons.Rounded.Lock
-                        part.isFree -> Icons.Rounded.PlayCircle
-                        else -> Icons.Rounded.LockOpen
+                        part.isFree -> Icons.Rounded.PlayArrow
+                        else -> Icons.Rounded.ChevronRight
                     },
                     contentDescription = if (isUnlocked) "Start ${part.title}" else "Sign in to unlock ${part.title}",
                     tint = when {
                         !isUnlocked -> MaterialTheme.colorScheme.tertiary
-                        part.isFree -> MaterialTheme.colorScheme.secondary
-                        else -> MaterialTheme.colorScheme.primary
+                        part.isFree -> accentColor
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
 
@@ -385,33 +440,19 @@ private fun ExamPartCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    MetaItem(
+                        icon = Icons.Rounded.MenuBook,
                         text = "${part.questions.size} Qs",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(
-                            Icons.Rounded.Timer,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = "${part.durationMinutes} min",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    MetaItem(
+                        icon = Icons.Rounded.Timer,
+                        text = "${part.durationMinutes} min",
+                    )
                     Text(
-                        text = if (part.pageRange.startsWith("Page", ignoreCase = true)) {
-                            part.pageRange
-                        } else {
-                            "p.${part.pageRange}"
-                        },
+                        text = if (part.pageRange.startsWith("Page", ignoreCase = true)) part.pageRange else "p.${part.pageRange}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -429,5 +470,28 @@ private fun ExamPartCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MetaItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

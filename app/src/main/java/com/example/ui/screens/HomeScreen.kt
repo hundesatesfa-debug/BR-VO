@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
@@ -31,11 +32,12 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,9 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -69,10 +71,9 @@ import com.example.ui.components.FreeBadge
 import com.example.ui.components.PeachWaveBackdrop
 import com.example.ui.components.SchoolHeroIllustration
 import com.example.ui.components.SubjectGradientCard
-import com.example.ui.theme.GradPhysicsEnd
-import com.example.ui.theme.GradPhysicsStart
+import com.example.ui.theme.GradNaturalEnd
+import com.example.ui.theme.GradNaturalStart
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.OrangeMenuButton
 import kotlin.math.roundToInt
 
 @Composable
@@ -115,24 +116,20 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
     ) {
-        // Organic curved peach wave anchored behind the status bar and hero
-        PeachWaveBackdrop(
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        PeachWaveBackdrop(modifier = Modifier.align(Alignment.TopCenter))
 
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 620.dp),
             contentPadding = PaddingValues(
-                start = 18.dp,
-                end = 18.dp,
+                start = 16.dp,
+                end = 16.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 18.dp,
+                bottom = contentPadding.calculateBottomPadding() + 20.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Top bar with signature circular orange menu button + account pill
             item {
                 HomeTopBar(
                     isUnlocked = uiState.isUnlocked,
@@ -155,223 +152,295 @@ fun HomeScreen(
                 )
             }
 
-            // Asymmetric Hero: Bold stacked title on left, isometric education artwork on right
+            // Compact, trustworthy brand hero
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 4.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .weight(0.46f)
-                            .padding(start = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(0.62f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_bravo_foreground),
-                            contentDescription = "BR@VO logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .shadow(6.dp, RoundedCornerShape(14.dp))
-                                .clip(RoundedCornerShape(14.dp)),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shadowElevation = 1.dp,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_bravo_foreground),
+                                    contentDescription = "BR@VO logo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(38.dp),
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "BR@VO",
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.3).sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    text = "Grade 12 ESSLCE Prep",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+
+                        val greeting = if (uiState.isUnlocked && !uiState.displayStudentName.isNullOrBlank()) {
+                            "Welcome back, ${uiState.displayStudentName!!.substringBefore(" ")}. Ready for your next exam?"
+                        } else {
+                            "Timed mock exams, instant feedback, and AI-explained review across $totalQuestions questions."
+                        }
                         Text(
-                            text = "BR@VO",
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 36.sp,
-                                lineHeight = 38.sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "Grade 12 Digital\nESSLCE Prep",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                lineHeight = 16.sp,
-                            ),
+                            text = greeting,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
                     SchoolHeroIllustration(
                         modifier = Modifier
-                            .weight(0.54f)
-                            .height(176.dp),
+                            .weight(0.38f)
+                            .height(112.dp),
                     )
                 }
             }
 
-            // Stream selector (Natural Science & Social Science) — subjects come AFTER choosing a stream
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Choose Your Stream",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
+            // Update available banner (high visibility but calm)
+            if (!availableUpdateVersion.isNullOrBlank()) {
+                item {
+                    BannerActionCard(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = "Update available • v$availableUpdateVersion",
+                        subtitle = "A new version of BR@VO is available. Tap to update safely.",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        testTag = "home_update_available_card",
+                        onClick = onOpenUpdateDialog,
                     )
+                }
+            }
+
+            // Primary action: Quick Start Free Exam
+            if (freeExam != null) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onStartFreeExam(freeExam) }
+                            .testTag("quick_start_free_exam_card"),
+                        shadowElevation = 2.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(GradNaturalStart, GradNaturalEnd),
+                                    ),
+                                )
+                                .padding(18.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color.White.copy(alpha = 0.18f),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(48.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "QUICK START",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp,
+                                            ),
+                                            color = Color.White.copy(alpha = 0.85f),
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color.White.copy(alpha = 0.22f),
+                                        ) {
+                                            Text(
+                                                text = "FREE",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp,
+                                                ),
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = freeExam.title,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${freeExam.questions.size} questions • ${freeExam.durationMinutes} min • No signup needed",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.18f),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(36.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Start Exam 1",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Progress stats (fintech summary strip) or crisp unlock prompt
+            item {
+                if (uiState.isUnlocked) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 14.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CompactStatColumn(
+                                label = "Exams Done",
+                                value = "$completedParts/$totalParts",
+                                icon = Icons.Rounded.CheckCircle,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatVerticalDivider()
+                            CompactStatColumn(
+                                label = "Avg Score",
+                                value = if (attempts.isNotEmpty()) "$avgPercent%" else "—",
+                                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatVerticalDivider()
+                            CompactStatColumn(
+                                label = "Attempts",
+                                value = "${attempts.size}",
+                                icon = Icons.Rounded.Bolt,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                } else {
+                    BannerActionCard(
+                        icon = Icons.Rounded.AccountCircle,
+                        title = "Unlock all $totalParts exams ($totalQuestions Qs)",
+                        subtitle = "Part 1 of each subject is free. Register once for full offline access.",
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onAccentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenSignIn,
+                    )
+                }
+            }
+
+            // Academic Streams Section
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Choose Your Stream",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "$totalParts exams total",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         SubjectGradientCard(
-                            title = "Natural\nScience",
+                            title = "Natural Science",
                             subtitle = "Physics & Biology",
                             artworkKey = "natural",
-                            badgeText = "2 SUBJECTS LIVE",
-                            cardHeight = 158.dp,
+                            badgeText = "${totalPhysicsParts + totalBioParts} EXAMS LIVE",
+                            cardHeight = 152.dp,
                             testTag = "stream_natural_card",
                             onClick = { onSelectStream(StreamType.NATURAL) },
                             modifier = Modifier.weight(1f),
                         )
                         SubjectGradientCard(
-                            title = "Social\nScience",
-                            subtitle = "Geography • $totalGeoParts Parts",
+                            title = "Social Science",
+                            subtitle = "Geography",
                             artworkKey = "social",
-                            badgeText = "1 SUBJECT LIVE",
-                            cardHeight = 158.dp,
+                            badgeText = "$totalGeoParts EXAMS LIVE",
+                            cardHeight = 152.dp,
                             testTag = "stream_social_card",
                             onClick = { onSelectStream(StreamType.SOCIAL) },
                             modifier = Modifier.weight(1f),
                         )
-                    }
-                }
-            }
-
-            // Quick Start Free Physics Exam 1 card
-            if (freeExam != null) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onStartFreeExam(freeExam) }
-                            .testTag("quick_start_free_exam_card"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(GradPhysicsStart, GradPhysicsEnd),
-                                        ),
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(30.dp),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = freeExam.title,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    FreeBadge()
-                                }
-                                Text(
-                                    text = "${freeExam.questions.size} questions • ${freeExam.durationMinutes} min • No signup needed",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Start Exam 1",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Progress stats row (only when registered/signed in) or compact unlock banner
-            item {
-                if (uiState.isUnlocked) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatChipCard(
-                            label = "EXAMS DONE",
-                            value = "$completedParts/$totalParts",
-                            icon = Icons.Rounded.CheckCircle,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatChipCard(
-                            label = "AVG SCORE",
-                            value = if (attempts.isNotEmpty()) "$avgPercent%" else "—",
-                            icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatChipCard(
-                            label = "ATTEMPTS",
-                            value = "${attempts.size}",
-                            icon = Icons.Rounded.Bolt,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenSignIn),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Unlock all $totalParts exams ($totalQuestions Qs)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                Text(
-                                    text = "Part 1 of each subject is free — register once for full offline access.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Register",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
                     }
                 }
             }
@@ -382,100 +451,46 @@ fun HomeScreen(
                 item {
                     val report = (uiState.studentReportState as? UiState.Success)?.data
                     val teaserText = if (report != null) {
-                        "Rank #${report.overallRank} of ${report.totalRankedStudents} • ${report.overallAveragePercent}% Avg • Tap for study plan"
+                        "Rank #${report.overallRank} of ${report.totalRankedStudents} • ${report.overallAveragePercent}% avg • Tap for study plan"
                     } else {
-                        "\"${releasedMeta.releaseTitle}\" is live — view your rank & study advice"
+                        "\"${releasedMeta.releaseTitle}\" is live — view your rank & study advice."
                     }
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenMyAnalysis)
-                            .testTag("home_my_analysis_card"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.secondary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "My Released Analysis",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                                Text(
-                                    text = teaserText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Open My Analysis",
-                                tint = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
-                    }
+                    BannerActionCard(
+                        icon = Icons.Rounded.EmojiEvents,
+                        title = "My Released Analysis",
+                        subtitle = teaserText,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                        onAccentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        testTag = "home_my_analysis_card",
+                        onClick = onOpenMyAnalysis,
+                    )
                 }
             }
 
-            if (!availableUpdateVersion.isNullOrBlank()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenUpdateDialog)
-                            .testTag("home_update_available_card"),
+            // Quiet trust footer summarizing quick exam specs
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Update Available • v$availableUpdateVersion",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                Text(
-                                    text = "A new version of BR@VO is available. Tap to update safely.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "View update",
-                                tint = MaterialTheme.colorScheme.primary,
+                            FreeBadge()
+                            Text(
+                                text = "Part 1 of every subject requires no signup",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -483,6 +498,118 @@ fun HomeScreen(
             }
         }
     }
+}
+
+@Composable
+private fun BannerActionCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    containerColor: Color,
+    accentColor: Color,
+    onAccentColor: Color,
+    testTag: String? = null,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .let { if (testTag != null) it.testTag(testTag) else it },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = onAccentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onAccentColor.copy(alpha = 0.78f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = title,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactStatColumn(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = MonoFontFamily,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun StatVerticalDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(38.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    )
 }
 
 @Composable
@@ -512,42 +639,21 @@ private fun HomeTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Signature circular orange menu button (mirrors top-left of reference image)
         Box {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(onClick = { menuExpanded = true })
-                    .testTag("header_menu_button"),
-                contentAlignment = Alignment.CenterStart,
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .shadow(6.dp, CircleShape, ambientColor = OrangeMenuButton.copy(alpha = 0.45f))
-                        .clip(CircleShape)
-                        .background(OrangeMenuButton),
-                    contentAlignment = Alignment.Center,
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.testTag("header_menu_button"),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                        horizontalAlignment = Alignment.Start,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(18.dp)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(12.dp)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Menu,
+                        contentDescription = "Open menu",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
 
@@ -572,6 +678,7 @@ private fun HomeTopBar(
                         onClick = { menuExpanded = false },
                         enabled = false,
                     )
+                    HorizontalDivider()
                 }
                 DropdownMenuItem(
                     text = { Text("All Physics Exams (1–15)") },
@@ -594,12 +701,13 @@ private fun HomeTopBar(
                         onOpenGeographyExams()
                     },
                 )
+                HorizontalDivider()
                 DropdownMenuItem(
                     text = {
                         Text(
                             when {
                                 !isUnlocked -> "Register Student Info"
-                                isSignedIn -> "Edit Profile"
+                                isSignedIn -> "Profile & Settings"
                                 else -> "Profile & Cloud Backup"
                             },
                         )
@@ -663,6 +771,7 @@ private fun HomeTopBar(
                     )
                 }
                 if (isUnlocked) {
+                    HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("Sign Out") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
@@ -675,16 +784,14 @@ private fun HomeTopBar(
             }
         }
 
-        // Right-side controls: quick Light/Dark toggle + account pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 2.dp,
             ) {
                 IconButton(
                     onClick = onToggleTheme,
@@ -693,98 +800,63 @@ private fun HomeTopBar(
                     Icon(
                         imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                         contentDescription = if (isDarkTheme) "Switch to light mode" else "Switch to dark mode",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 2.dp,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(999.dp))
                     .clickable { if (isUnlocked) onOpenEditProfile() else onOpenSignIn() }
                     .testTag("header_account_button"),
             ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (isUnlocked) {
-                    val initial = displayName?.firstOrNull()?.uppercaseChar() ?: 'S'
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(OrangeMenuButton),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isUnlocked) {
+                        val initial = displayName?.firstOrNull()?.uppercaseChar() ?: 'S'
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = initial.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                         Text(
-                            text = initial.toString(),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            text = displayName?.substringBefore(" ") ?: "Account",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountCircle,
+                            contentDescription = "Register",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "Register",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    Text(
-                        text = displayName?.substringBefore(" ") ?: "Account",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountCircle,
-                        contentDescription = "Register",
-                        tint = OrangeMenuButton,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = "Register",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
                 }
             }
-        }
-        }
-    }
-}
-
-@Composable
-private fun StatChipCard(
-    label: String,
-    value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
     }
 }
