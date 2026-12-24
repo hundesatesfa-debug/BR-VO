@@ -246,10 +246,10 @@ fun ExamPartsScreen(
                                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                                 )
                                                 Text(
-                                                    text = if (isPhysics) {
-                                                        "Register once to unlock Exams 2–14 and the Worksheet."
-                                                    } else {
-                                                        "Register once to unlock Exams 2–${examParts.size}."
+                                                    text = when {
+                                                        isPhysics -> "Register once to unlock Exams 2–14 and the Worksheet."
+                                                        examParts.size > 1 -> "Register once to unlock Exams 2–${examParts.size}."
+                                                        else -> "All available exams in this subject are free to practice right now."
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),

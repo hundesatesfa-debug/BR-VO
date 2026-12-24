@@ -71,6 +71,9 @@ data class MainUiState(
     val biologyExamParts: List<ExamPart> = emptyList(),
     val isLoadingBiology: Boolean = true,
     val biologyLoadError: String? = null,
+    val chemistryExamParts: List<ExamPart> = emptyList(),
+    val isLoadingChemistry: Boolean = true,
+    val chemistryLoadError: String? = null,
     val selectedSubjectId: String = "physics",
     val activeExam: ActiveExamState? = null,
     val localProfile: StudentProfile? = null,
@@ -103,23 +106,26 @@ data class MainUiState(
     val isRegistered: Boolean get() = localProfile != null
     /** Exams beyond Part 1 unlock once the student registers their info OR signs in with Google. */
     val isUnlocked: Boolean get() = isRegistered || isSignedIn
-    val allExamParts: List<ExamPart> get() = examParts + biologyExamParts + geographyExamParts
+    val allExamParts: List<ExamPart> get() = examParts + biologyExamParts + chemistryExamParts + geographyExamParts
     val currentSubjectExamParts: List<ExamPart>
         get() = when (selectedSubjectId) {
             "geography" -> geographyExamParts
             "biology" -> biologyExamParts
+            "chemistry" -> chemistryExamParts
             else -> examParts
         }
     val currentSubjectLoading: Boolean
         get() = when (selectedSubjectId) {
             "geography" -> isLoadingGeography
             "biology" -> isLoadingBiology
+            "chemistry" -> isLoadingChemistry
             else -> isLoadingExams
         }
     val currentSubjectError: String?
         get() = when (selectedSubjectId) {
             "geography" -> geographyLoadError
             "biology" -> biologyLoadError
+            "chemistry" -> chemistryLoadError
             else -> examLoadError
         }
     val displayStudentName: String?
@@ -236,6 +242,29 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isLoadingBiology = false,
                         biologyLoadError = e.localizedMessage ?: "Failed to load Biology exams.",
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val chemParts = withContext(Dispatchers.IO) {
+                    ExamAssetLoader.loadChemistryExams(getApplication())
+                }
+                _uiState.update {
+                    it.copy(
+                        chemistryExamParts = chemParts,
+                        isLoadingChemistry = false,
+                        chemistryLoadError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingChemistry = false,
+                        chemistryLoadError = e.localizedMessage ?: "Failed to load Chemistry exams.",
                     )
                 }
             }
@@ -944,6 +973,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         val parts = when (exam.subjectId) {
             "geography" -> _uiState.value.geographyExamParts
             "biology" -> _uiState.value.biologyExamParts
+            "chemistry" -> _uiState.value.chemistryExamParts
             else -> _uiState.value.examParts
         }
         val idx = parts.indexOfFirst { it.id == examId }

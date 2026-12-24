@@ -127,6 +127,7 @@ class StudentProfileStore(context: Context) {
         }
         val inferredSubjectId = when {
             safeExamId.startsWith("bio_") -> "biology"
+            safeExamId.startsWith("chem_") -> "chemistry"
             safeExamId.startsWith("geo_") -> "geography"
             else -> "physics"
         }

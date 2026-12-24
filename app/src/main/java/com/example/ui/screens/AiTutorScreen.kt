@@ -307,7 +307,7 @@ fun AiTutorScreen(
                                 }
                                 if (!isImeVisible) {
                                     Text(
-                                        text = "Physics · Biology · Geography",
+                                        text = "Physics · Biology · Chemistry · Geography",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

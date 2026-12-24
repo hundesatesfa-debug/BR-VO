@@ -414,6 +414,7 @@ private fun ApexExamApp(
                         },
                         onOpenPhysicsExams = { viewModel.openSubject("physics") },
                         onOpenBiologyExams = { viewModel.openSubject("biology") },
+                        onOpenChemistryExams = { viewModel.openSubject("chemistry") },
                         onOpenGeographyExams = { viewModel.openSubject("geography") },
                         onOpenAdmin = { viewModel.navigateTo(AppScreen.Admin) },
                         onOpenMyAnalysis = { viewModel.navigateTo(AppScreen.MyAnalysis) },
@@ -438,6 +439,8 @@ private fun ApexExamApp(
                         physicsQuestionCount = uiState.examParts.sumOf { it.questions.size },
                         biologyPartCount = uiState.biologyExamParts.size,
                         biologyQuestionCount = uiState.biologyExamParts.sumOf { it.questions.size },
+                        chemistryPartCount = uiState.chemistryExamParts.size,
+                        chemistryQuestionCount = uiState.chemistryExamParts.sumOf { it.questions.size },
                         geographyPartCount = uiState.geographyExamParts.size,
                         geographyQuestionCount = uiState.geographyExamParts.sumOf { it.questions.size },
                         onBack = { viewModel.navigateBack() },
@@ -452,6 +455,7 @@ private fun ApexExamApp(
                         subjectTitle = when (subjectId) {
                             "geography" -> "Geography Exams"
                             "biology" -> "Biology Exams"
+                            "chemistry" -> "Chemistry Exams"
                             else -> "Physics Exams"
                         },
                         examParts = uiState.currentSubjectExamParts,
@@ -496,6 +500,7 @@ private fun ApexExamApp(
                     val subjectName = when (subjectId) {
                         "geography" -> "Geography"
                         "biology" -> "Biology"
+                        "chemistry" -> "Chemistry"
                         else -> "Physics"
                     }
                     val existingExamPdf = tutorState.savedPdfs.firstOrNull { it.examId == screen.result.examId }
@@ -603,7 +608,7 @@ private fun ApexExamApp(
                 AppScreen.Admin -> {
                     AdminScreen(
                         adminState = uiState.adminState,
-                        totalQuestionsCount = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2604 },
+                        totalQuestionsCount = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2674 },
                         adminEmail = uiState.userEmail,
                         isReleasing = uiState.isReleasingAnalytics,
                         onReleaseAnalysis = viewModel::releaseAnalysis,

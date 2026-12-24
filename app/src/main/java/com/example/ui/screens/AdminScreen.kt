@@ -719,7 +719,7 @@ private fun AiPlanCacheCard(
                     .clip(RoundedCornerShape(999.dp)),
             )
             Text(
-                text = "Cached by Subject: Physics ${snapshot.cachedBySubject["physics"] ?: 0}  •  Biology ${snapshot.cachedBySubject["biology"] ?: 0}  •  Geography ${snapshot.cachedBySubject["geography"] ?: 0}",
+                text = "Cached by Subject: Physics ${snapshot.cachedBySubject["physics"] ?: 0}  •  Biology ${snapshot.cachedBySubject["biology"] ?: 0}  •  Chemistry ${snapshot.cachedBySubject["chemistry"] ?: 0}  •  Geography ${snapshot.cachedBySubject["geography"] ?: 0}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

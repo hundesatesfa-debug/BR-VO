@@ -30,7 +30,7 @@ service cloud.firestore {
     }
 
     function isValidSubject(subjectId) {
-      return subjectId is string && subjectId in ['physics', 'biology', 'geography'];
+      return subjectId is string && subjectId in ['physics', 'biology', 'chemistry', 'geography'];
     }
 
     function isPercentConsistent(score, total, percent) {

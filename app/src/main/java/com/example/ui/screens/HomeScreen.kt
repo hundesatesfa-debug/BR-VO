@@ -88,6 +88,7 @@ fun HomeScreen(
     onSignOut: () -> Unit,
     onOpenPhysicsExams: () -> Unit,
     onOpenBiologyExams: () -> Unit,
+    onOpenChemistryExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenMyAnalysis: () -> Unit = {},
@@ -106,9 +107,10 @@ fun HomeScreen(
     val completedParts = uiState.progressMap.size
     val totalPhysicsParts = uiState.examParts.size.coerceAtLeast(15)
     val totalBioParts = uiState.biologyExamParts.size.coerceAtLeast(14)
+    val totalChemParts = uiState.chemistryExamParts.size.coerceAtLeast(1)
     val totalGeoParts = uiState.geographyExamParts.size.coerceAtLeast(10)
-    val totalParts = totalPhysicsParts + totalBioParts + totalGeoParts
-    val totalQuestions = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2604 }
+    val totalParts = totalPhysicsParts + totalBioParts + totalChemParts + totalGeoParts
+    val totalQuestions = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2674 }
 
     Box(
         modifier = Modifier
@@ -143,6 +145,7 @@ fun HomeScreen(
                     onOpenEditProfile = onOpenEditProfile,
                     onOpenPhysicsExams = onOpenPhysicsExams,
                     onOpenBiologyExams = onOpenBiologyExams,
+                    onOpenChemistryExams = onOpenChemistryExams,
                     onOpenGeographyExams = onOpenGeographyExams,
                     onOpenAdmin = onOpenAdmin,
                     onOpenMyAnalysis = onOpenMyAnalysis,
@@ -423,9 +426,9 @@ fun HomeScreen(
                     ) {
                         SubjectGradientCard(
                             title = "Natural Science",
-                            subtitle = "Physics & Biology",
+                            subtitle = "Physics, Biology & Chemistry",
                             artworkKey = "natural",
-                            badgeText = "${totalPhysicsParts + totalBioParts} EXAMS LIVE",
+                            badgeText = "${totalPhysicsParts + totalBioParts + totalChemParts} EXAMS LIVE",
                             cardHeight = 152.dp,
                             testTag = "stream_natural_card",
                             onClick = { onSelectStream(StreamType.NATURAL) },
@@ -625,6 +628,7 @@ private fun HomeTopBar(
     onOpenEditProfile: () -> Unit,
     onOpenPhysicsExams: () -> Unit,
     onOpenBiologyExams: () -> Unit,
+    onOpenChemistryExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenMyAnalysis: () -> Unit,
@@ -692,6 +696,13 @@ private fun HomeTopBar(
                     onClick = {
                         menuExpanded = false
                         onOpenBiologyExams()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("All Chemistry Exams (2016 Model)") },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenChemistryExams()
                     },
                 )
                 DropdownMenuItem(

@@ -141,6 +141,7 @@ internal fun SubjectFilterRow(
         "all" to "All Subjects",
         "physics" to "Physics",
         "biology" to "Biology",
+        "chemistry" to "Chemistry",
         "geography" to "Geography",
     )
     Row(

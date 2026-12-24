@@ -51,6 +51,8 @@ fun SubjectListScreen(
     physicsQuestionCount: Int,
     biologyPartCount: Int,
     biologyQuestionCount: Int,
+    chemistryPartCount: Int,
+    chemistryQuestionCount: Int,
     geographyPartCount: Int,
     geographyQuestionCount: Int,
     onBack: () -> Unit,
@@ -68,6 +70,10 @@ fun SubjectListScreen(
                 "biology" -> it.copy(
                     examCount = if (biologyPartCount > 0) biologyPartCount else it.examCount,
                     questionCount = if (biologyQuestionCount > 0) biologyQuestionCount else it.questionCount,
+                )
+                "chemistry" -> it.copy(
+                    examCount = if (chemistryPartCount > 0) chemistryPartCount else it.examCount,
+                    questionCount = if (chemistryQuestionCount > 0) chemistryQuestionCount else it.questionCount,
                 )
                 else -> it
             }
@@ -171,7 +177,7 @@ fun SubjectListScreen(
                                     )
                                     Text(
                                         text = if (stream == StreamType.NATURAL) {
-                                            "Physics and Biology include timed digital exams and AI explanations."
+                                            "Physics, Biology, and Chemistry include timed digital exams and AI explanations."
                                         } else {
                                             "Geography includes 600 model questions with instant feedback and AI explanations."
                                         },

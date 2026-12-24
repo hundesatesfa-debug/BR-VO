@@ -138,6 +138,7 @@ class ProgressRepository(private val db: FirebaseFirestore) {
 
             val inferredSubjectId = when {
                 safeExamId.startsWith("bio_") -> "biology"
+                safeExamId.startsWith("chem_") -> "chemistry"
                 safeExamId.startsWith("geo_") -> "geography"
                 else -> "physics"
             }
@@ -339,7 +340,7 @@ class ProgressRepository(private val db: FirebaseFirestore) {
                 return Result.failure(IllegalArgumentException("Cache key does not match examId and questionNumber."))
             }
             val safeSubject = subjectId.trim().lowercase().takeIf {
-                it == "physics" || it == "biology" || it == "geography"
+                it == "physics" || it == "biology" || it == "chemistry" || it == "geography"
             } ?: "physics"
             val normalizedCorrect = correctAnswer.trim().uppercase()
             val safeCorrect = normalizedCorrect.takeIf {

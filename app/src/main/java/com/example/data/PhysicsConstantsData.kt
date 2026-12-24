@@ -42,6 +42,15 @@ object PhysicsConstantsData {
             questionCount = 1356,
             isAvailable = true,
         ),
+        SubjectItem(
+            id = "chemistry",
+            name = "Chemistry",
+            stream = StreamType.NATURAL,
+            tagline = "2016 Model Exam",
+            examCount = 1,
+            questionCount = 70,
+            isAvailable = true,
+        ),
     )
 
     val socialSubjects: List<SubjectItem> = listOf(
