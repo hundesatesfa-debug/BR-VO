@@ -156,6 +156,44 @@ service cloud.firestore {
              data.releasedAt is timestamp && data.releasedAt == request.time;
     }
 
+    // Validation blueprint: StudyRoom (1-on-1 or group video study room)
+    function isValidStudyRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.roomCode.matches('^[A-Z0-9]+$') &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.subjectId is string && data.subjectId in ['general', 'physics', 'biology', 'chemistry', 'geography'] &&
+             data.mode is string && data.mode in ['direct', 'group'] &&
+             data.maxParticipants is int &&
+             ((data.mode == 'direct' && data.maxParticipants == 2) ||
+              (data.mode == 'group' && data.maxParticipants >= 3 && data.maxParticipants <= 6)) &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
+             data.status is string && data.status in ['active', 'ended'] &&
+             data.participantCount is int && data.participantCount >= 0 && data.participantCount <= data.maxParticipants &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation blueprint: CallParticipant
+    function isValidCallParticipant(data, participantUid) {
+      return data.uid is string && data.uid == participantUid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.muted is bool &&
+             data.cameraEnabled is bool &&
+             data.joinedAt is timestamp && data.joinedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation blueprint: CallSignal (immutable peer-to-peer WebRTC signaling message)
+    function isValidCallSignal(data) {
+      return data.fromUid is string && data.fromUid == request.auth.uid &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.toUid != request.auth.uid &&
+             data.type is string && data.type in ['offer', 'answer', 'candidate'] &&
+             data.payload is string && data.payload.size() >= 2 && data.payload.size() <= 16000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
     // Admin collection-group read across student attempts for cohort ranking & analysis
     match /{path=**}/attempts/{attemptId} {
       allow list, get: if isAdmin();
@@ -346,6 +384,90 @@ service cloud.firestore {
                                isValidStudentReport(incoming(), userId, releaseId);
 
       allow delete: if isAdmin() && isValidId(releaseId);
+    }
+
+    // Student 1-on-1 & Group Video Study Call Rooms
+    match /study_rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'title', 'subjectId', 'mode', 'maxParticipants',
+                         'hostUid', 'hostName', 'status', 'participantCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'title', 'subjectId', 'mode', 'maxParticipants',
+                         'hostUid', 'hostName', 'status', 'participantCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudyRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidStudyRoom(incoming()) &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().mode == existing().mode &&
+                       incoming().maxParticipants == existing().maxParticipants &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().hostUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'participantCount', 'title', 'updatedAt'])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['participantCount', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
+
+      match /participants/{participantUid} {
+        allow get, list: if isSignedIn() && isValidId(roomId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         request.auth.uid == participantUid &&
+                         exists(/databases/$(database)/documents/study_rooms/$(roomId)) &&
+                         incoming().keys().hasAll(['uid', 'displayName', 'muted', 'cameraEnabled', 'joinedAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'displayName', 'muted', 'cameraEnabled', 'joinedAt', 'updatedAt']) &&
+                         isValidCallParticipant(incoming(), participantUid);
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         request.auth.uid == participantUid &&
+                         isValidCallParticipant(incoming(), participantUid) &&
+                         incoming().uid == existing().uid &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'muted', 'cameraEnabled', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         (request.auth.uid == participantUid ||
+                          get(/databases/$(database)/documents/study_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+                          isAdmin());
+      }
+
+      match /signals/{signalId} {
+        allow get, list: if isSignedIn() &&
+                            isValidId(roomId) &&
+                            (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(signalId) &&
+                         exists(/databases/$(database)/documents/study_rooms/$(roomId)) &&
+                         incoming().keys().hasAll(['fromUid', 'toUid', 'type', 'payload', 'createdAt']) &&
+                         incoming().keys().hasOnly(['fromUid', 'toUid', 'type', 'payload', 'createdAt']) &&
+                         isValidCallSignal(incoming());
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      }
     }
   }
 }

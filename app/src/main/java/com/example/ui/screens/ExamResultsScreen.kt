@@ -85,8 +85,11 @@ import com.example.data.ExamPart
 import com.example.data.ExamQuestion
 import com.example.data.LocalAttemptResult
 import com.example.data.SavedStudyPdf
+import com.example.share.MotivationalCardData
 import com.example.ui.ExplanationUiState
+import com.example.ui.components.MotivationalCardSheet
 import com.example.ui.components.RichStudyText
+import com.example.ui.components.ShareAchievementBanner
 import com.example.ui.components.TypingDotsIndicator
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
@@ -126,8 +129,11 @@ fun ExamResultsScreen(
     onRetry: () -> Unit,
     onOpenNextExam: (ExamPart) -> Unit,
     onOpenSignIn: () -> Unit,
+    subjectLabel: String = "ESSLCE Exam",
+    studentName: String? = null,
 ) {
     BackHandler(onBack = onBackToExams)
+    var showShareCardSheet by remember { mutableStateOf(false) }
 
     val missedQuestions = remember(examPart, result) {
         examPart?.questions.orEmpty()
@@ -420,6 +426,13 @@ fun ExamResultsScreen(
                     }
                 }
 
+                // Shareable motivational achievement card trigger
+                item {
+                    ShareAchievementBanner(
+                        onClick = { showShareCardSheet = true },
+                    )
+                }
+
                 // Review PDF card (auto-generated after AI explanations complete, or manually triggered)
                 if (missedQuestions.isNotEmpty()) {
                     item {
@@ -619,6 +632,20 @@ fun ExamResultsScreen(
                     Text("Cancel")
                 }
             },
+        )
+    }
+
+    if (showShareCardSheet) {
+        val cardData = remember(result, subjectLabel, studentName) {
+            MotivationalCardData.fromLocalResult(
+                result = result,
+                subjectLabel = subjectLabel,
+                studentName = studentName,
+            )
+        }
+        MotivationalCardSheet(
+            data = cardData,
+            onDismiss = { showShareCardSheet = false },
         )
     }
 }

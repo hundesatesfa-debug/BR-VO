@@ -42,6 +42,8 @@ sealed interface AppScreen {
     data class DigitalExam(val examId: String, val practiceMode: Boolean) : AppScreen
     data class Results(val result: LocalAttemptResult) : AppScreen
     data object AiTutor : AppScreen
+    data object StudyCalls : AppScreen
+    data object ActiveCall : AppScreen
     data object Bookmarks : AppScreen
     data object Admin : AppScreen
     data object MyAnalysis : AppScreen
@@ -683,7 +685,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 currentScreen = target,
                 backStack = emptyList(),
-                activeExam = if (target == AppScreen.Home || target == AppScreen.AiTutor || target == AppScreen.Bookmarks) null else it.activeExam,
+                activeExam = if (target == AppScreen.Home || target == AppScreen.AiTutor || target == AppScreen.StudyCalls || target == AppScreen.Bookmarks) null else it.activeExam,
             )
         }
     }

@@ -251,6 +251,52 @@
         "overallAveragePercent", "overallImprovementDelta", "chronologicalTrendDelta",
         "totalAttempts", "uniqueExamsCount", "reportJson", "releasedBy", "releasedAt"
       ]
+    },
+    "StudyRoom": {
+      "title": "StudyRoom",
+      "description": "An active 1-on-1 or group student video study call room.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "6-character uppercase shareable room code (e.g. BRV7K4)." },
+        "title": { "type": "string", "description": "Room title chosen by host." },
+        "subjectId": { "type": "string", "description": "general, physics, biology, chemistry, or geography." },
+        "mode": { "type": "string", "description": "direct (1-on-1) or group (up to 6)." },
+        "maxParticipants": { "type": "integer", "description": "2 for direct, 3..6 for group." },
+        "hostUid": { "type": "string", "description": "Firebase Auth UID of the room creator." },
+        "hostName": { "type": "string", "description": "Display name of the host (no email or phone)." },
+        "status": { "type": "string", "description": "active or ended." },
+        "participantCount": { "type": "integer", "description": "Approximate count of joined participants (0..6)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["roomCode", "title", "subjectId", "mode", "maxParticipants", "hostUid", "hostName", "status", "participantCount", "createdAt", "updatedAt"]
+    },
+    "CallParticipant": {
+      "title": "CallParticipant",
+      "description": "Presence and media state for a student inside a study video call room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Participant Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Student display name." },
+        "muted": { "type": "boolean", "description": "Whether microphone is muted." },
+        "cameraEnabled": { "type": "boolean", "description": "Whether local camera track is enabled." },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "displayName", "muted", "cameraEnabled", "joinedAt", "updatedAt"]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "Ephemeral WebRTC SDP offer/answer or ICE candidate message routed between two room peers.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "description": "Sender Firebase Auth UID." },
+        "toUid": { "type": "string", "description": "Recipient Firebase Auth UID." },
+        "type": { "type": "string", "description": "offer, answer, or candidate." },
+        "payload": { "type": "string", "description": "JSON-encoded SDP or ICE candidate payload." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["fromUid", "toUid", "type", "payload", "createdAt"]
     }
   },
   "firestore": {
@@ -285,6 +331,18 @@
     "/users/{userId}/reports/{releaseId}": {
       "schema": { "$ref": "#/entities/StudentReport" },
       "description": "Private released analysis and rank report readable only by the student owner and verified admin."
+    },
+    "/study_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/StudyRoom" },
+      "description": "Active 1-on-1 and group student video study call rooms."
+    },
+    "/study_rooms/{roomId}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/CallParticipant" },
+      "description": "Participant presence and mute/camera state within a study call room."
+    },
+    "/study_rooms/{roomId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/CallSignal" },
+      "description": "Targeted WebRTC signaling mailbox for SDP offers/answers and ICE candidates."
     }
   }
 }

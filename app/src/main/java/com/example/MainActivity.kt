@@ -27,9 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.VideoCall
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +76,7 @@ import com.example.pdf.StudyPdfGenerator
 import com.example.ui.AiTutorViewModel
 import com.example.ui.AppScreen
 import com.example.ui.ExamViewModel
+import com.example.ui.StudyCallViewModel
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.ConstantsReferenceSheet
 import com.example.ui.components.EditProfileSheet
@@ -81,6 +84,7 @@ import com.example.ui.components.StartExamModeSheet
 import com.example.ui.components.UnlockExamsSheet
 import com.example.update.AppUpdateViewModel
 import com.example.update.UpdateStatus
+import com.example.ui.screens.ActiveStudyCallScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiTutorScreen
 import com.example.ui.screens.BookmarksScreen
@@ -89,6 +93,7 @@ import com.example.ui.screens.ExamPartsScreen
 import com.example.ui.screens.ExamResultsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MyAnalysisScreen
+import com.example.ui.screens.StudyCallsLobbyScreen
 import com.example.ui.screens.SubjectListScreen
 import com.example.ui.theme.ApexExamTheme
 import com.google.firebase.Firebase
@@ -178,10 +183,14 @@ private fun ApexExamApp(
     viewModel: ExamViewModel,
     isDarkTheme: Boolean,
     aiTutorViewModel: AiTutorViewModel = viewModel(),
+    studyCallViewModel: StudyCallViewModel = viewModel(),
     updateViewModel: AppUpdateViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tutorState by aiTutorViewModel.uiState.collectAsStateWithLifecycle()
+    val callState by studyCallViewModel.uiState.collectAsStateWithLifecycle()
+    val localVideoTrack by studyCallViewModel.localVideoTrack.collectAsStateWithLifecycle()
+    val remoteVideoTracks by studyCallViewModel.remoteVideoTracks.collectAsStateWithLifecycle()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
@@ -277,11 +286,17 @@ private fun ApexExamApp(
         aiTutorViewModel.clearPdfStatus()
     }
 
+    LaunchedEffect(uiState.userId, uiState.displayStudentName) {
+        studyCallViewModel.attachUser(uiState.userId, uiState.displayStudentName)
+    }
+
     LaunchedEffect(Unit) {
         updateViewModel.checkForUpdatesOnStart()
     }
 
-    val isExamActive = uiState.currentScreen is AppScreen.DigitalExam || uiState.activeExam != null
+    val isExamActive = uiState.currentScreen is AppScreen.DigitalExam ||
+        uiState.currentScreen == AppScreen.ActiveCall ||
+        uiState.activeExam != null
     LaunchedEffect(isExamActive) {
         updateViewModel.setExamActive(isExamActive)
     }
@@ -347,6 +362,7 @@ private fun ApexExamApp(
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val showBottomBar = (uiState.currentScreen == AppScreen.Home ||
         uiState.currentScreen == AppScreen.AiTutor ||
+        uiState.currentScreen == AppScreen.StudyCalls ||
         uiState.currentScreen == AppScreen.Bookmarks) &&
         !(uiState.currentScreen == AppScreen.AiTutor && isImeVisible)
 
@@ -394,6 +410,19 @@ private fun ApexExamApp(
                             },
                             label = { Text("AI Tutor", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)) },
                             modifier = Modifier.testTag("nav_ai_tutor"),
+                        )
+                        NavigationBarItem(
+                            selected = uiState.currentScreen == AppScreen.StudyCalls,
+                            onClick = { viewModel.switchTopTab(AppScreen.StudyCalls) },
+                            colors = navColors,
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.currentScreen == AppScreen.StudyCalls) Icons.Rounded.VideoCall else Icons.Outlined.VideoCall,
+                                    contentDescription = "Study video calls",
+                                )
+                            },
+                            label = { Text("Calls", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)) },
+                            modifier = Modifier.testTag("nav_calls"),
                         )
                         NavigationBarItem(
                             selected = uiState.currentScreen == AppScreen.Bookmarks,
@@ -579,6 +608,8 @@ private fun ApexExamApp(
                         },
                         onOpenNextExam = { next -> viewModel.requestOpenExam(next) },
                         onOpenSignIn = { viewModel.showSignInSheet(nextExam?.title) },
+                        subjectLabel = subjectName,
+                        studentName = uiState.displayStudentName,
                     )
                 }
 
@@ -588,6 +619,62 @@ private fun ApexExamApp(
                         onSendMessage = aiTutorViewModel::sendMessage,
                         onClearChat = aiTutorViewModel::clearChat,
                         contentPadding = rootPadding,
+                    )
+                }
+
+                AppScreen.StudyCalls -> {
+                    StudyCallsLobbyScreen(
+                        callState = callState,
+                        isSignedIn = uiState.isSignedIn,
+                        contentPadding = rootPadding,
+                        onOpenSignIn = { viewModel.showSignInSheet() },
+                        onRefreshRooms = studyCallViewModel::observeLobbyRooms,
+                        onCreateRoom = { title, subject, mode, maxParticipants, hasCam, hasMic ->
+                            studyCallViewModel.createAndJoinRoom(
+                                title = title,
+                                subject = subject,
+                                mode = mode,
+                                maxParticipants = maxParticipants,
+                                hasCameraPermission = hasCam,
+                                hasMicPermission = hasMic,
+                                onEnteredCall = { viewModel.navigateTo(AppScreen.ActiveCall) },
+                            )
+                        },
+                        onJoinByCode = { code, hasCam, hasMic ->
+                            studyCallViewModel.joinRoomByCode(
+                                code = code,
+                                hasCameraPermission = hasCam,
+                                hasMicPermission = hasMic,
+                                onEnteredCall = { viewModel.navigateTo(AppScreen.ActiveCall) },
+                            )
+                        },
+                        onJoinRoom = { room, hasCam, hasMic ->
+                            studyCallViewModel.joinExistingRoom(
+                                room = room,
+                                hasCameraPermission = hasCam,
+                                hasMicPermission = hasMic,
+                                onEnteredCall = { viewModel.navigateTo(AppScreen.ActiveCall) },
+                            )
+                        },
+                        onClearError = studyCallViewModel::clearError,
+                    )
+                }
+
+                AppScreen.ActiveCall -> {
+                    ActiveStudyCallScreen(
+                        callState = callState,
+                        localUid = uiState.userId,
+                        localTrack = localVideoTrack,
+                        remoteTracks = remoteVideoTracks,
+                        eglBase = studyCallViewModel.eglBase,
+                        onToggleMute = studyCallViewModel::toggleMute,
+                        onToggleCamera = studyCallViewModel::toggleCamera,
+                        onSwitchCamera = studyCallViewModel::switchCamera,
+                        onToggleSpeaker = studyCallViewModel::toggleSpeaker,
+                        onLeaveCall = {
+                            studyCallViewModel.leaveCurrentCall()
+                            viewModel.navigateBack()
+                        },
                     )
                 }
 
@@ -622,6 +709,7 @@ private fun ApexExamApp(
                         },
                         onAuthError = viewModel::setAuthError,
                         contentPadding = rootPadding,
+                        studentName = uiState.displayStudentName,
                     )
                 }
 

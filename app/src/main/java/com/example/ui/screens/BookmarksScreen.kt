@@ -72,7 +72,9 @@ import com.example.data.ExamAttemptRecord
 import com.example.data.SavedStudyPdf
 import com.example.data.StudentProfile
 import com.example.data.UiState
+import com.example.share.MotivationalCardData
 import com.example.ui.MainUiState
+import com.example.ui.components.MotivationalCardSheet
 import com.example.ui.components.StudentRegistrationForm
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
@@ -96,8 +98,10 @@ fun BookmarksScreen(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     contentPadding: PaddingValues,
+    studentName: String? = null,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Bookmarks, 1 = History, 2 = PDFs
+    var shareCardAttempt by remember { mutableStateOf<ExamAttemptRecord?>(null) }
     var pdfPendingDelete by remember { mutableStateOf<SavedStudyPdf?>(null) }
 
     Box(
@@ -310,7 +314,10 @@ fun BookmarksScreen(
                                     items = state.data,
                                     key = { idx, it -> it.id.ifBlank { "${it.examId}_${it.durationSeconds}_$idx" } },
                                 ) { _, attempt ->
-                                    AttemptHistoryCard(attempt = attempt)
+                                    AttemptHistoryCard(
+                                        attempt = attempt,
+                                        onShare = { shareCardAttempt = attempt },
+                                    )
                                 }
                             }
                         }
@@ -370,6 +377,19 @@ fun BookmarksScreen(
                     Text("Cancel")
                 }
             },
+        )
+    }
+
+    shareCardAttempt?.let { attempt ->
+        val cardData = remember(attempt, studentName) {
+            MotivationalCardData.fromAttemptRecord(
+                attempt = attempt,
+                studentName = studentName,
+            )
+        }
+        MotivationalCardSheet(
+            data = cardData,
+            onDismiss = { shareCardAttempt = null },
         )
     }
 }
@@ -472,7 +492,10 @@ private fun BookmarkItemCard(
 }
 
 @Composable
-private fun AttemptHistoryCard(attempt: ExamAttemptRecord) {
+private fun AttemptHistoryCard(
+    attempt: ExamAttemptRecord,
+    onShare: () -> Unit,
+) {
     val percent = if (attempt.totalQuestions > 0) {
         ((attempt.score.toDouble() / attempt.totalQuestions.toDouble()) * 100.0).roundToInt()
     } else 0
@@ -535,11 +558,27 @@ private fun AttemptHistoryCard(attempt: ExamAttemptRecord) {
                 }
             }
 
-            Text(
-                text = "${attempt.score}/${attempt.totalQuestions}",
-                style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "${attempt.score}/${attempt.totalQuestions}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.testTag("history_share_card_${attempt.examId}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share motivational card",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }
