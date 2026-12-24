@@ -10,9 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,13 +32,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -75,11 +80,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.ExamPart
 import com.example.data.ExamQuestion
 import com.example.data.LocalAttemptResult
 import com.example.data.SavedStudyPdf
 import com.example.ui.ExplanationUiState
+import com.example.ui.components.RichStudyText
+import com.example.ui.components.TypingDotsIndicator
 import com.example.ui.theme.LocalExamColors
 import com.example.ui.theme.MonoFontFamily
 import java.util.Locale
@@ -789,15 +797,25 @@ private fun ReviewQuestionCard(
         isSkipped -> examColors.skipped
         else -> examColors.wrong
     }
+    val statusBg = when {
+        isCorrect -> examColors.correctBg
+        isSkipped -> examColors.skippedBg
+        else -> examColors.wrongBg
+    }
     val statusIcon = when {
         isCorrect -> Icons.Rounded.CheckCircle
         isSkipped -> Icons.Rounded.RemoveCircleOutline
         else -> Icons.Rounded.Cancel
     }
-    val statusLabel = when {
-        isCorrect -> "Question ${question.number} • Correct"
-        isSkipped -> "Question ${question.number} • Skipped"
-        else -> "Question ${question.number} • Wrong"
+    val statusWord = when {
+        isCorrect -> "Correct"
+        isSkipped -> "Skipped"
+        else -> "Wrong"
+    }
+    val explainerHeading = when {
+        isCorrect -> "Quick breakdown"
+        isSkipped -> "Solution guide"
+        else -> "Why this is right"
     }
     val correctOptionText = question.options.firstOrNull { it.label.equals(question.correctAnswer, true) }?.text.orEmpty()
     val userOptionText = question.options.firstOrNull { it.label.equals(userPick, true) }?.text.orEmpty()
@@ -810,62 +828,90 @@ private fun ReviewQuestionCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Question number pill + status chip
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(20.dp))
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = statusColor,
-                )
-            }
-            Text(
-                text = question.prompt,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (!isSkipped && !isCorrect) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = examColors.wrongBg,
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Text(
-                        text = "Your pick ($userPick): $userOptionText",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = examColors.wrong,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        text = "Q${question.number}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusBg,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = statusWord,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = statusColor,
+                        )
+                    }
+                }
             }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = examColors.correctBg,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Official answer (${question.correctAnswer}): $correctOptionText",
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = examColors.correct,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+
+            Text(
+                text = question.prompt,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            // Option comparison chips
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!isSkipped && !isCorrect && userPick != null) {
+                    ReviewOptionStrip(
+                        badgeLetter = userPick,
+                        label = "Your pick",
+                        optionText = userOptionText,
+                        fg = examColors.wrong,
+                        bg = examColors.wrongBg,
+                        isCorrect = false,
+                    )
+                }
+                ReviewOptionStrip(
+                    badgeLetter = question.correctAnswer,
+                    label = if (isCorrect) "Your answer" else "Correct answer",
+                    optionText = correctOptionText,
+                    fg = examColors.correct,
+                    bg = examColors.correctBg,
+                    isCorrect = true,
                 )
             }
 
-            // AI Explanation Box (auto for wrong/skipped, on-click for correct)
+            // Explanation Card (auto for wrong/skipped, on-demand for correct)
             when (explanationState) {
                 ExplanationUiState.Idle -> {
-                    // Correct answers wait for the student to tap Explain
                     if (isCorrect) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -875,19 +921,20 @@ private fun ReviewQuestionCard(
                             OutlinedButton(
                                 onClick = { onRequestExplanation(false) },
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("explain_button_q${question.number}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    imageVector = Icons.Rounded.Lightbulb,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("Explain")
+                                Text("Explain", color = MaterialTheme.colorScheme.secondary)
                             }
                             TextButton(
                                 onClick = onAskTutor,
@@ -895,6 +942,12 @@ private fun ReviewQuestionCard(
                                     .heightIn(min = 48.dp)
                                     .testTag("ask_tutor_q${question.number}"),
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
                                 Text("Ask Tutor")
                             }
                         }
@@ -902,18 +955,15 @@ private fun ReviewQuestionCard(
                 }
 
                 ExplanationUiState.Loading -> {
-                    AiExplanationContainer(isError = false) {
+                    AiExplanationContainer(heading = explainerHeading, isError = false) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 4.dp),
                         ) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            TypingDotsIndicator(color = MaterialTheme.colorScheme.secondary)
                             Text(
-                                text = "Generating AI explanation...",
+                                text = "Breaking down the answer...",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -922,73 +972,102 @@ private fun ReviewQuestionCard(
                 }
 
                 is ExplanationUiState.Streaming -> {
-                    AiExplanationContainer(isError = false) {
-                        Text(
+                    AiExplanationContainer(heading = explainerHeading, isError = false) {
+                        RichStudyText(
                             text = explanationState.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
+                            ),
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            accentColor = MaterialTheme.colorScheme.secondary,
+                            accentContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         )
                     }
                 }
 
                 is ExplanationUiState.Success -> {
-                    AiExplanationContainer(isError = false, fromCache = explanationState.fromCache) {
-                        Text(
+                    AiExplanationContainer(
+                        heading = explainerHeading,
+                        isError = false,
+                        fromCache = explanationState.fromCache,
+                    ) {
+                        RichStudyText(
                             text = explanationState.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
+                            ),
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            accentColor = MaterialTheme.colorScheme.secondary,
+                            accentContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(
-                                onClick = onAskTutor,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("ask_tutor_q${question.number}"),
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text("Ask Follow-Up")
+                                TextButton(
+                                    onClick = onAskTutor,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("ask_tutor_q${question.number}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChatBubbleOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Ask follow-up",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 is ExplanationUiState.Error -> {
-                    AiExplanationContainer(isError = true) {
+                    AiExplanationContainer(heading = "Explanation unavailable", isError = true) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ErrorOutline,
-                                contentDescription = null,
-                                tint = examColors.wrong,
-                                modifier = Modifier.size(18.dp),
-                            )
                             Text(
                                 text = explanationState.message,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = examColors.wrong,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            OutlinedButton(
                                 onClick = { onRequestExplanation(true) },
-                                modifier = Modifier.testTag("retry_explain_q${question.number}"),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, examColors.wrong.copy(alpha = 0.45f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("retry_explain_q${question.number}"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Retry explanation",
                                     tint = examColors.wrong,
+                                    modifier = Modifier.size(16.dp),
                                 )
+                                Spacer(Modifier.width(4.dp))
+                                Text("Retry", color = examColors.wrong, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -999,57 +1078,165 @@ private fun ReviewQuestionCard(
 }
 
 @Composable
+private fun ReviewOptionStrip(
+    badgeLetter: String,
+    label: String,
+    optionText: String,
+    fg: Color,
+    bg: Color,
+    isCorrect: Boolean,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.22f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .background(fg.copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badgeLetter.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = MonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = fg,
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                    ),
+                    color = fg.copy(alpha = 0.85f),
+                )
+                Text(
+                    text = optionText,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = if (isCorrect) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = fg,
+                )
+            }
+            Icon(
+                imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+                contentDescription = null,
+                tint = fg.copy(alpha = 0.85f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun AiExplanationContainer(
+    heading: String,
     isError: Boolean,
     fromCache: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val examColors = LocalExamColors.current
+    val accent = if (isError) examColors.wrong else MaterialTheme.colorScheme.secondary
+    val surfaceBg = if (isError) {
+        examColors.wrongBg
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f)
+    }
+    val borderColor = if (isError) {
+        examColors.wrong.copy(alpha = 0.28f)
+    } else {
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
+    }
+
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isError) examColors.wrongBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isError) examColors.wrong.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        shape = RoundedCornerShape(16.dp),
+        color = surfaceBg,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth(),
+            // Crisp vertical accent stripe gives every takeaway visual focus without heavy clutter
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accent),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 13.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = if (isError) examColors.wrong else MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = if (isError) "AI Explanation Unavailable" else "AI Tutor Explanation",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isError) examColors.wrong else MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (fromCache && !isError) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = examColors.correctBg,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .background(accent.copy(alpha = 0.14f), RoundedCornerShape(7.dp)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "Cached • Instant",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = examColors.correct,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        Icon(
+                            imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.Lightbulb,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (fromCache && !isError) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = examColors.correctBg,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = examColors.correct,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                                Text(
+                                    text = "Instant",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                    ),
+                                    color = examColors.correct,
+                                )
+                            }
+                        }
+                    }
                 }
+                content()
             }
-            content()
         }
     }
 }

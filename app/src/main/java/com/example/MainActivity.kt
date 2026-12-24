@@ -17,8 +17,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
@@ -320,9 +323,12 @@ private fun ApexExamApp(
         }
     }
 
-    val showBottomBar = uiState.currentScreen == AppScreen.Home ||
+    val density = LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    val showBottomBar = (uiState.currentScreen == AppScreen.Home ||
         uiState.currentScreen == AppScreen.AiTutor ||
-        uiState.currentScreen == AppScreen.Bookmarks
+        uiState.currentScreen == AppScreen.Bookmarks) &&
+        !(uiState.currentScreen == AppScreen.AiTutor && isImeVisible)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),

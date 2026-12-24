@@ -104,8 +104,49 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify preinstalled Android SDK and accept licenses
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK_ROOT" ]]; then
+            echo "::error::Preinstalled Android SDK directory not found at '${SDK_ROOT}'."
+            exit 1
+          fi
+
+          if [[ ! -d "${SDK_ROOT}/build-tools" ]]; then
+            echo "::error::Preinstalled Android SDK build-tools not found under '${SDK_ROOT}/build-tools'."
+            exit 1
+          fi
+
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager executable not found under '${SDK_ROOT}/cmdline-tools'."
+            exit 1
+          fi
+
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "Using preinstalled Android SDK at ${SDK_ROOT} with ${SDKMANAGER}"
+
+          # Temporarily disable errexit/pipefail so SIGPIPE from `yes` closing early does not fail the step
+          set +e
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          LICENSE_EXIT=${PIPESTATUS[1]}
+          set -o pipefail
+          set -e
+
+          if (( LICENSE_EXIT != 0 )); then
+            echo "::error::Failed to accept Android SDK licenses (exit code ${LICENSE_EXIT})."
+            exit "$LICENSE_EXIT"
+          fi
+
+          echo "Android SDK licenses accepted."
 
       - name: Decode and verify signing keystore
         env:

@@ -227,7 +227,7 @@ class AiTutorViewModel(application: Application) : AndroidViewModel(application)
             else -> "The student picked option $userPick, which is WRONG."
         }
         val prompt = """
-            Explain this Grade 12 $subjectName exam question clearly for the student after finishing their exam:
+            Grade 12 $subjectName exam review. Skip all greetings and self-introductions—start directly with the explanation.
             
             Question ${question.number}: ${question.prompt}
             Options:
