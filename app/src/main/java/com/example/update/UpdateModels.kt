@@ -107,6 +107,16 @@ data class UpdateUiState(
 ) {
     val isChecking: Boolean get() = status is UpdateStatus.Checking
     val isDownloading: Boolean get() = status is UpdateStatus.Downloading
+    val isTransferOrInstallActive: Boolean
+        get() = when (status) {
+            is UpdateStatus.Downloading,
+            is UpdateStatus.Verifying,
+            is UpdateStatus.ReadyToInstall,
+            is UpdateStatus.PermissionRequired,
+            is UpdateStatus.Installing,
+            -> true
+            else -> false
+        }
     val activeRelease: GitHubReleaseInfo?
         get() = when (val s = status) {
             is UpdateStatus.UpdateAvailable -> s.release

@@ -33,21 +33,46 @@ class AppUpdateController(
 
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
+    private var activeCheckIsForced = false
+    private var pendingManualCheckUpgrade = false
     private var awaitingPermissionReturn = false
     private var awaitingInstallerReturn = false
 
     fun checkForUpdatesOnStart() {
+        syncCachedReleaseIfNeeded()
         checkForUpdates(force = false)
     }
 
     fun checkForUpdates(force: Boolean) {
-        if (checkJob?.isActive == true) return
-        if (downloadJob?.isActive == true) {
+        if (isBusyWithDownloadOrInstall()) {
             if (force && !_uiState.value.isExamActive) {
                 _uiState.update { it.copy(dialogVisible = true) }
             }
             return
         }
+
+        if (checkJob?.isActive == true) {
+            if (force) {
+                // Upgrade the in-flight automatic check to manual intent without issuing a duplicate request.
+                pendingManualCheckUpgrade = true
+                _uiState.update {
+                    it.copy(
+                        status = UpdateStatus.Checking,
+                        lastCheckMessage = null,
+                    )
+                }
+            }
+            return
+        }
+
+        if (!force && !repository.shouldAutoCheck()) {
+            syncCachedReleaseIfNeeded()
+            _uiState.update { it.copy(lastCheckedAtMillis = repository.getLastCheckedAtMillis()) }
+            return
+        }
+
+        activeCheckIsForced = force
+        pendingManualCheckUpgrade = false
 
         if (force) {
             _uiState.update {
@@ -59,59 +84,117 @@ class AppUpdateController(
         }
 
         checkJob = scope.launch {
-            val result = repository.checkForUpdates(
-                force = force,
-                currentVersionCode = currentVersionCode,
-                currentVersionName = currentVersionName,
-            )
-            val checkedAt = repository.getLastCheckedAtMillis()
-            when (result) {
-                is UpdateCheckResult.Skipped -> {
-                    _uiState.update { it.copy(lastCheckedAtMillis = checkedAt) }
+            try {
+                var result = repository.checkForUpdates(
+                    force = force,
+                    currentVersionCode = currentVersionCode,
+                    currentVersionName = currentVersionName,
+                )
+                val effectiveForce = activeCheckIsForced || pendingManualCheckUpgrade
+
+                // If an auto check returned Skipped while the student requested a manual check,
+                // immediately run a real forced check so the manual request is never ignored.
+                if (result is UpdateCheckResult.Skipped && effectiveForce) {
+                    activeCheckIsForced = true
+                    pendingManualCheckUpgrade = false
+                    result = repository.checkForUpdates(
+                        force = true,
+                        currentVersionCode = currentVersionCode,
+                        currentVersionName = currentVersionName,
+                    )
                 }
 
-                is UpdateCheckResult.UpToDate -> {
-                    _uiState.update {
-                        it.copy(
-                            status = UpdateStatus.UpToDate(result.message),
-                            lastCheckMessage = result.message,
-                            lastCheckedAtMillis = checkedAt,
-                            pendingReleaseAfterExam = null,
-                        )
-                    }
-                }
+                activeCheckIsForced = false
+                pendingManualCheckUpgrade = false
 
-                is UpdateCheckResult.UpdateAvailable -> {
-                    val release = result.release
-                    _uiState.update { current ->
-                        val alreadyDismissed = !force && current.dismissedVersionCode == release.versionCode
-                        val postponeForExam = current.isExamActive
-                        current.copy(
-                            status = UpdateStatus.UpdateAvailable(release, UpdateConfig.MSG_UPDATE_AVAILABLE),
-                            lastCheckMessage = UpdateConfig.MSG_UPDATE_AVAILABLE,
-                            lastCheckedAtMillis = checkedAt,
-                            pendingReleaseAfterExam = if (postponeForExam && !alreadyDismissed) release else null,
-                            dialogVisible = !postponeForExam && !alreadyDismissed,
-                            dismissedVersionCode = if (force) null else current.dismissedVersionCode,
-                        )
-                    }
-                }
+                // Do not clobber an active download or install that started while checking.
+                if (isBusyWithDownloadOrInstall()) return@launch
 
-                is UpdateCheckResult.Error -> {
-                    _uiState.update { current ->
-                        current.copy(
-                            status = if (force) {
-                                UpdateStatus.Error(message = result.message, release = null, canRetry = true)
-                            } else {
-                                current.status
-                            },
-                            lastCheckMessage = result.message,
-                            lastCheckedAtMillis = checkedAt,
-                        )
-                    }
+                applyCheckResult(result = result, effectiveForce = effectiveForce)
+            } finally {
+                activeCheckIsForced = false
+                pendingManualCheckUpgrade = false
+            }
+        }
+    }
+
+    private fun applyCheckResult(result: UpdateCheckResult, effectiveForce: Boolean) {
+        val checkedAt = repository.getLastCheckedAtMillis()
+        when (result) {
+            is UpdateCheckResult.Skipped -> {
+                _uiState.update { it.copy(lastCheckedAtMillis = checkedAt) }
+            }
+
+            is UpdateCheckResult.UpToDate -> {
+                _uiState.update {
+                    it.copy(
+                        status = UpdateStatus.UpToDate(result.message),
+                        lastCheckMessage = result.message,
+                        lastCheckedAtMillis = checkedAt,
+                        pendingReleaseAfterExam = null,
+                    )
+                }
+            }
+
+            is UpdateCheckResult.UpdateAvailable -> {
+                val release = result.release
+                _uiState.update { current ->
+                    val alreadyDismissed = !effectiveForce && current.dismissedVersionCode == release.versionCode
+                    val postponeForExam = current.isExamActive
+                    current.copy(
+                        status = UpdateStatus.UpdateAvailable(release, UpdateConfig.MSG_UPDATE_AVAILABLE),
+                        lastCheckMessage = UpdateConfig.MSG_UPDATE_AVAILABLE,
+                        lastCheckedAtMillis = checkedAt,
+                        pendingReleaseAfterExam = if (postponeForExam && !alreadyDismissed) release else null,
+                        dialogVisible = !postponeForExam && !alreadyDismissed,
+                        dismissedVersionCode = if (effectiveForce) null else current.dismissedVersionCode,
+                    )
+                }
+            }
+
+            is UpdateCheckResult.Error -> {
+                _uiState.update { current ->
+                    current.copy(
+                        status = if (effectiveForce) {
+                            UpdateStatus.Error(message = result.message, release = null, canRetry = true)
+                        } else {
+                            current.status
+                        },
+                        lastCheckMessage = result.message,
+                        lastCheckedAtMillis = checkedAt,
+                    )
                 }
             }
         }
+    }
+
+    fun syncCachedReleaseIfNeeded() {
+        if (isBusyWithDownloadOrInstall()) return
+        val cached = repository.getCachedAvailableRelease(currentVersionCode) ?: return
+        val checkedAt = repository.getLastCheckedAtMillis()
+        _uiState.update { current ->
+            if (current.isChecking || current.activeRelease?.versionCode == cached.versionCode) {
+                current.copy(lastCheckedAtMillis = maxOf(current.lastCheckedAtMillis, checkedAt))
+            } else {
+                val alreadyDismissed = current.dismissedVersionCode == cached.versionCode
+                val postponeForExam = current.isExamActive
+                current.copy(
+                    status = UpdateStatus.UpdateAvailable(cached, UpdateConfig.MSG_UPDATE_AVAILABLE),
+                    lastCheckMessage = UpdateConfig.MSG_UPDATE_AVAILABLE,
+                    lastCheckedAtMillis = maxOf(current.lastCheckedAtMillis, checkedAt),
+                    pendingReleaseAfterExam = if (postponeForExam && !alreadyDismissed) cached else null,
+                    dialogVisible = !postponeForExam && !alreadyDismissed,
+                )
+            }
+        }
+    }
+
+    private fun isBusyWithDownloadOrInstall(): Boolean {
+        return downloadJob?.isActive == true || _uiState.value.isTransferOrInstallActive
+    }
+
+    private fun syncTransferFlag() {
+        repository.setDownloadOrInstallActive(isBusyWithDownloadOrInstall())
     }
 
     fun setExamActive(active: Boolean) {
@@ -185,6 +268,7 @@ class AppUpdateController(
                 ),
             )
         }
+        repository.setDownloadOrInstallActive(true)
 
         downloadJob = scope.launch {
             try {
@@ -245,6 +329,8 @@ class AppUpdateController(
                     )
                 }
                 throw e
+            } finally {
+                syncTransferFlag()
             }
         }
     }
@@ -258,6 +344,7 @@ class AppUpdateController(
                 it.copy(status = UpdateStatus.UpdateAvailable(release, UpdateConfig.MSG_UPDATE_AVAILABLE))
             }
         }
+        syncTransferFlag()
     }
 
     fun requestInstallPermission(): Intent? {
@@ -325,11 +412,14 @@ class AppUpdateController(
                 )
             }
         }
+        syncTransferFlag()
     }
 
     fun onHostResumed() {
         val status = _uiState.value.status
+        var handledInstallReturn = false
         if (awaitingPermissionReturn && status is UpdateStatus.PermissionRequired) {
+            handledInstallReturn = true
             awaitingPermissionReturn = false
             if (repository.canRequestPackageInstalls()) {
                 _uiState.update {
@@ -343,6 +433,7 @@ class AppUpdateController(
                 }
             }
         } else if (awaitingInstallerReturn && status is UpdateStatus.Installing) {
+            handledInstallReturn = true
             awaitingInstallerReturn = false
             _uiState.update {
                 it.copy(
@@ -353,6 +444,12 @@ class AppUpdateController(
                     ),
                 )
             }
+        }
+
+        syncTransferFlag()
+        if (!handledInstallReturn && !isBusyWithDownloadOrInstall()) {
+            syncCachedReleaseIfNeeded()
+            checkForUpdates(force = false)
         }
     }
 
@@ -369,6 +466,7 @@ class AppUpdateController(
                     status = UpdateStatus.PermissionRequired(release, apkFile),
                 )
             }
+            syncTransferFlag()
             return
         }
         if (onReadyToLaunchIntent != null) {
@@ -379,6 +477,7 @@ class AppUpdateController(
                     status = UpdateStatus.Installing(release, apkFile),
                 )
             }
+            syncTransferFlag()
             onReadyToLaunchIntent(repository.createInstallIntent(apkFile))
         } else {
             _uiState.update {
@@ -387,12 +486,18 @@ class AppUpdateController(
                     status = UpdateStatus.ReadyToInstall(release, apkFile),
                 )
             }
+            syncTransferFlag()
         }
     }
 
     fun cancelAll() {
         checkJob?.cancel()
         downloadJob?.cancel()
+        checkJob = null
+        downloadJob = null
+        activeCheckIsForced = false
+        pendingManualCheckUpgrade = false
+        repository.setDownloadOrInstallActive(false)
     }
 }
 
@@ -406,6 +511,10 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     val uiState: StateFlow<UpdateUiState> = controller.uiState
+
+    init {
+        UpdateCheckWorker.schedulePeriodicCheck(application.applicationContext)
+    }
 
     fun checkForUpdatesOnStart() = controller.checkForUpdatesOnStart()
     fun checkForUpdatesManually() = controller.checkForUpdates(force = true)

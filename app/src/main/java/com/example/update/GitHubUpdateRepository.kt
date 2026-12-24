@@ -9,10 +9,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -47,6 +49,62 @@ open class GitHubUpdateRepository(
         return (nowMillis - last) >= intervalMillis
     }
 
+    open fun isDownloadOrInstallActive(): Boolean = transferActive
+
+    open fun setDownloadOrInstallActive(active: Boolean) {
+        transferActive = active
+    }
+
+    open fun getCachedAvailableRelease(currentVersionCode: Int): GitHubReleaseInfo? {
+        val raw = prefs.getString(KEY_CACHED_RELEASE_JSON, null) ?: return null
+        return try {
+            val obj = JSONObject(raw)
+            val versionCode = obj.optInt("versionCode", -1)
+            val apkUrl = obj.optString("apkDownloadUrl", "")
+            if (!GitHubReleaseParser.isUpdateAvailable(currentVersionCode, versionCode) ||
+                !GitHubReleaseParser.isTrustedHttpsUrl(apkUrl)
+            ) {
+                clearCachedAvailableRelease()
+                return null
+            }
+            GitHubReleaseInfo(
+                tagName = obj.optString("tagName", ""),
+                versionName = obj.optString("versionName", ""),
+                versionCode = versionCode,
+                releaseNotes = obj.optString("releaseNotes", ""),
+                apkAssetName = obj.optString("apkAssetName", ""),
+                apkDownloadUrl = apkUrl,
+                apkSizeBytes = obj.optLong("apkSizeBytes", 0L).coerceAtLeast(0L),
+                expectedSha256 = obj.optString("expectedSha256", "").takeIf { it.isNotBlank() },
+                publishedAt = obj.optString("publishedAt", ""),
+                manifestDownloadUrl = obj.optString("manifestDownloadUrl", "").takeIf { it.isNotBlank() },
+            )
+        } catch (_: Exception) {
+            clearCachedAvailableRelease()
+            null
+        }
+    }
+
+    protected open fun saveCachedAvailableRelease(release: GitHubReleaseInfo) {
+        val json = JSONObject().apply {
+            put("tagName", release.tagName)
+            put("versionName", release.versionName)
+            put("versionCode", release.versionCode)
+            put("releaseNotes", release.releaseNotes)
+            put("apkAssetName", release.apkAssetName)
+            put("apkDownloadUrl", release.apkDownloadUrl)
+            put("apkSizeBytes", release.apkSizeBytes)
+            put("expectedSha256", release.expectedSha256.orEmpty())
+            put("publishedAt", release.publishedAt)
+            put("manifestDownloadUrl", release.manifestDownloadUrl.orEmpty())
+        }
+        prefs.edit().putString(KEY_CACHED_RELEASE_JSON, json.toString()).apply()
+    }
+
+    protected open fun clearCachedAvailableRelease() {
+        prefs.edit().remove(KEY_CACHED_RELEASE_JSON).apply()
+    }
+
     open fun isNetworkAvailable(): Boolean {
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -65,15 +123,29 @@ open class GitHubUpdateRepository(
         currentVersionCode: Int,
         currentVersionName: String,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
+        runSingleFlightCheck(force) {
+            performNetworkCheck(
+                force = force,
+                currentVersionCode = currentVersionCode,
+                currentVersionName = currentVersionName,
+            )
+        }
+    }
+
+    private suspend fun performNetworkCheck(
+        force: Boolean,
+        currentVersionCode: Int,
+        currentVersionName: String,
+    ): UpdateCheckResult {
         val now = System.currentTimeMillis()
         if (!force && !shouldAutoCheck(now)) {
-            return@withContext UpdateCheckResult.Skipped("Checked recently.")
+            return UpdateCheckResult.Skipped("Checked recently.")
         }
         if (!isNetworkAvailable()) {
-            return@withContext UpdateCheckResult.Error(UpdateConfig.MSG_OFFLINE)
+            return UpdateCheckResult.Error(UpdateConfig.MSG_OFFLINE)
         }
 
-        try {
+        return try {
             val releaseJson = httpGetString(
                 urlString = UpdateConfig.GITHUB_LATEST_RELEASE_URL,
                 userAgent = "BRVO-Android-Updater/$currentVersionName",
@@ -103,12 +175,17 @@ open class GitHubUpdateRepository(
             setLastCheckedAtMillis(now)
 
             when (parsed) {
-                is ReleaseParseResult.Invalid -> UpdateCheckResult.Error(parsed.reason)
+                is ReleaseParseResult.Invalid -> {
+                    clearCachedAvailableRelease()
+                    UpdateCheckResult.Error(parsed.reason)
+                }
                 is ReleaseParseResult.Success -> {
                     val release = parsed.release
                     if (GitHubReleaseParser.isUpdateAvailable(currentVersionCode, release.versionCode)) {
+                        saveCachedAvailableRelease(release)
                         UpdateCheckResult.UpdateAvailable(release)
                     } else {
+                        clearCachedAvailableRelease()
                         UpdateCheckResult.UpToDate(UpdateConfig.MSG_LATEST_VERSION)
                     }
                 }
@@ -116,9 +193,12 @@ open class GitHubUpdateRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpStatusException) {
-            setLastCheckedAtMillis(now)
             when (e.code) {
-                404 -> UpdateCheckResult.UpToDate(UpdateConfig.MSG_LATEST_VERSION)
+                404 -> {
+                    setLastCheckedAtMillis(now)
+                    clearCachedAvailableRelease()
+                    UpdateCheckResult.UpToDate(UpdateConfig.MSG_LATEST_VERSION)
+                }
                 403, 429 -> UpdateCheckResult.Error("GitHub rate limit reached. Please try again later.")
                 else -> UpdateCheckResult.Error("Update server unavailable (HTTP ${e.code}). Please try again later.")
             }
@@ -362,5 +442,56 @@ open class GitHubUpdateRepository(
     companion object {
         private const val PREFS_NAME = "bravo_app_updates"
         private const val KEY_LAST_CHECK_MS = "last_check_timestamp_ms"
+        private const val KEY_CACHED_RELEASE_JSON = "cached_available_release_json"
+
+        @Volatile
+        private var transferActive: Boolean = false
+
+        private val flightLock = Any()
+        private var inFlightCheck: CompletableDeferred<UpdateCheckResult?>? = null
+
+        internal suspend fun runSingleFlightCheck(
+            force: Boolean,
+            block: suspend () -> UpdateCheckResult,
+        ): UpdateCheckResult {
+            while (true) {
+                var isOwner = false
+                val deferred: CompletableDeferred<UpdateCheckResult?> = synchronized(flightLock) {
+                    val existing = inFlightCheck
+                    if (existing != null && existing.isActive) {
+                        existing
+                    } else {
+                        isOwner = true
+                        CompletableDeferred<UpdateCheckResult?>().also { inFlightCheck = it }
+                    }
+                }
+
+                if (!isOwner) {
+                    val shared = deferred.await()
+                    if (shared == null) {
+                        // Previous owner was cancelled; re-enter loop so this caller can run.
+                        continue
+                    }
+                    if (shared is UpdateCheckResult.Skipped && force) {
+                        // In-flight auto check skipped instead of hitting GitHub; retry as forced.
+                        continue
+                    }
+                    return shared
+                }
+
+                var result: UpdateCheckResult? = null
+                try {
+                    result = block()
+                    return result
+                } finally {
+                    synchronized(flightLock) {
+                        if (inFlightCheck === deferred) {
+                            inFlightCheck = null
+                        }
+                    }
+                    deferred.complete(result)
+                }
+            }
+        }
     }
 }

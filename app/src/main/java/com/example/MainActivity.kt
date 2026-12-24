@@ -37,8 +37,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -294,20 +296,38 @@ private fun ApexExamApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Track whether user initiated a manual check so we show toast/snackbar when already up to date
+    // Track whether user initiated a manual check so we show checking, up-to-date, or retryable error feedback
     var pendingManualUpdateFeedback by remember { mutableStateOf(false) }
     LaunchedEffect(updateState.status, pendingManualUpdateFeedback) {
         if (!pendingManualUpdateFeedback) return@LaunchedEffect
         when (val s = updateState.status) {
+            is UpdateStatus.Checking -> {
+                snackbarHostState.showSnackbar(
+                    message = "Checking for updates...",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
             is UpdateStatus.UpToDate -> {
-                pendingManualUpdateFeedback = false
+                snackbarHostState.currentSnackbarData?.dismiss()
                 snackbarHostState.showSnackbar(s.message)
+                pendingManualUpdateFeedback = false
             }
             is UpdateStatus.Error -> if (s.release == null) {
-                pendingManualUpdateFeedback = false
-                snackbarHostState.showSnackbar(s.message)
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val action = snackbarHostState.showSnackbar(
+                    message = s.message,
+                    actionLabel = if (s.canRetry) "Retry" else null,
+                    duration = SnackbarDuration.Long,
+                )
+                if (action == SnackbarResult.ActionPerformed) {
+                    pendingManualUpdateFeedback = true
+                    updateViewModel.checkForUpdatesManually()
+                } else {
+                    pendingManualUpdateFeedback = false
+                }
             }
             is UpdateStatus.UpdateAvailable -> {
+                snackbarHostState.currentSnackbarData?.dismiss()
                 pendingManualUpdateFeedback = false
             }
             else -> Unit
@@ -420,7 +440,7 @@ private fun ApexExamApp(
                         onOpenMyAnalysis = { viewModel.navigateTo(AppScreen.MyAnalysis) },
                         availableUpdateVersion = updateState.activeRelease?.versionName,
                         onCheckForUpdates = {
-                            if (updateState.activeRelease != null) {
+                            if (updateState.isTransferOrInstallActive) {
                                 updateViewModel.showUpdateDialog()
                             } else {
                                 pendingManualUpdateFeedback = true
@@ -682,8 +702,13 @@ private fun ApexExamApp(
             onClearProfile = { viewModel.clearLocalProfileAndSignOutState() },
             updateState = updateState,
             onCheckForUpdates = {
-                pendingManualUpdateFeedback = true
-                updateViewModel.checkForUpdatesManually()
+                if (updateState.isTransferOrInstallActive) {
+                    viewModel.dismissEditProfileSheet()
+                    updateViewModel.showUpdateDialog()
+                } else {
+                    pendingManualUpdateFeedback = true
+                    updateViewModel.checkForUpdatesManually()
+                }
             },
             onOpenUpdateDialog = {
                 viewModel.dismissEditProfileSheet()
