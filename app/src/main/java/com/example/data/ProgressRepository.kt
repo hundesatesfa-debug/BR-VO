@@ -17,7 +17,24 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.security.SecureRandom
 import kotlin.math.roundToInt
+
+object AgentCodeGenerator {
+    private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    private val random = SecureRandom()
+
+    fun generate(): String {
+        val sb = StringBuilder("BRV-")
+        repeat(6) {
+            sb.append(ALPHABET[random.nextInt(ALPHABET.length)])
+        }
+        return sb.toString()
+    }
+
+    fun isValidCode(code: String): Boolean =
+        code.matches(Regex("^[A-Z0-9\\-]{4,16}$"))
+}
 
 class ProgressRepository(private val db: FirebaseFirestore) {
 
@@ -302,6 +319,64 @@ class ProgressRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setUserAgentRole(
+        targetStudent: StudentProfileRecord,
+        promote: Boolean,
+    ): Result<StudentProfileRecord> {
+        val targetUid = targetStudent.userId.ifBlank { targetStudent.id }
+        val docPath = "users/$targetUid"
+        return try {
+            val adminUid = requireUserId()
+            if (targetUid.isBlank()) {
+                return Result.failure(IllegalArgumentException("Student account ID is missing."))
+            }
+            val ref = db.collection("users").document(targetUid)
+            if (promote) {
+                val code = targetStudent.agentCode.trim().uppercase()
+                    .takeIf { AgentCodeGenerator.isValidCode(it) }
+                    ?: AgentCodeGenerator.generate()
+                val update = mapOf<String, Any>(
+                    "role" to USER_ROLE_AGENT,
+                    "agentCode" to code,
+                    "agentPromotedBy" to adminUid,
+                    "agentPromotedAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                ref.update(update).await()
+                Result.success(
+                    targetStudent.copy(
+                        role = USER_ROLE_AGENT,
+                        agentCode = code,
+                        agentPromotedBy = adminUid,
+                        agentPromotedAt = com.google.firebase.Timestamp.now(),
+                    ),
+                )
+            } else {
+                val update = mapOf<String, Any?>(
+                    "role" to USER_ROLE_STUDENT,
+                    "agentCode" to "",
+                    "agentPromotedBy" to "",
+                    "agentPromotedAt" to null,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                ref.update(update).await()
+                Result.success(
+                    targetStudent.copy(
+                        role = USER_ROLE_STUDENT,
+                        agentCode = "",
+                        agentPromotedBy = "",
+                        agentPromotedAt = null,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }

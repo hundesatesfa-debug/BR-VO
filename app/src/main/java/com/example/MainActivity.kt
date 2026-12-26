@@ -86,6 +86,7 @@ import com.example.update.AppUpdateViewModel
 import com.example.update.UpdateStatus
 import com.example.ui.screens.ActiveStudyCallScreen
 import com.example.ui.screens.AdminScreen
+import com.example.ui.screens.AgentScreen
 import com.example.ui.screens.AiTutorScreen
 import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.DigitalExamScreen
@@ -467,6 +468,7 @@ private fun ApexExamApp(
                         onOpenGeographyExams = { viewModel.openSubject("geography") },
                         onOpenAdmin = { viewModel.navigateTo(AppScreen.Admin) },
                         onOpenMyAnalysis = { viewModel.navigateTo(AppScreen.MyAnalysis) },
+                        onOpenAgentMode = { viewModel.switchToAgentMode() },
                         availableUpdateVersion = updateState.activeRelease?.versionName,
                         onCheckForUpdates = {
                             if (updateState.isTransferOrInstallActive) {
@@ -719,8 +721,10 @@ private fun ApexExamApp(
                         totalQuestionsCount = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2674 },
                         adminEmail = uiState.userEmail,
                         isReleasing = uiState.isReleasingAnalytics,
+                        updatingAgentUserId = uiState.updatingAgentUserId,
                         onReleaseAnalysis = viewModel::releaseAnalysis,
                         onUnreleaseAnalysis = viewModel::unreleaseAnalysis,
+                        onSetStudentAgentRole = viewModel::setStudentAgentRole,
                         onBack = { viewModel.navigateBack() },
                         onRefresh = { viewModel.refreshAdminDashboard() },
                     )
@@ -737,6 +741,18 @@ private fun ApexExamApp(
                             viewModel.getExamPart(examId)?.let { viewModel.requestOpenExam(it) }
                         },
                         onOpenSignIn = { viewModel.showSignInSheet() },
+                    )
+                }
+
+                AppScreen.Agent -> {
+                    AgentScreen(
+                        uiState = uiState,
+                        onSwitchToUserMode = { viewModel.switchToUserMode() },
+                        onOpenStudyCalls = { viewModel.switchTopTab(AppScreen.StudyCalls) },
+                        onOpenAiTutor = { viewModel.switchTopTab(AppScreen.AiTutor) },
+                        onShowMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
                     )
                 }
             }

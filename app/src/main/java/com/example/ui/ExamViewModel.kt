@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AdminDashboardSnapshot
 import com.example.data.AnalyticsReleaseRecord
+import com.example.data.AppMode
 import com.example.data.BookmarkRecord
 import com.example.data.ExamAssetLoader
 import com.example.data.ExamAttemptRecord
@@ -14,9 +15,12 @@ import com.example.data.LocalAttemptResult
 import com.example.data.ProgressRepository
 import com.example.data.StreamType
 import com.example.data.StudentProfile
+import com.example.data.StudentProfileRecord
 import com.example.data.StudentProfileStore
 import com.example.data.StudentReportRecord
 import com.example.data.ThemeMode
+import com.example.data.USER_ROLE_AGENT
+import com.example.data.USER_ROLE_STUDENT
 import com.example.data.UiState
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -47,6 +51,7 @@ sealed interface AppScreen {
     data object Bookmarks : AppScreen
     data object Admin : AppScreen
     data object MyAnalysis : AppScreen
+    data object Agent : AppScreen
 }
 
 data class ActiveExamState(
@@ -101,10 +106,17 @@ data class MainUiState(
     val isReleasingAnalytics: Boolean = false,
     val releasedAnalyticsMeta: AnalyticsReleaseRecord? = null,
     val studentReportState: UiState<StudentReportRecord?> = UiState.Success(null),
+    val userRole: String = USER_ROLE_STUDENT,
+    val agentCode: String = "",
+    val agentPromotedAtMillis: Long? = null,
+    val activeMode: AppMode = AppMode.STUDENT,
+    val updatingAgentUserId: String? = null,
 ) {
     val isSignedIn: Boolean get() = !userId.isNullOrBlank()
     val isAdmin: Boolean
         get() = isSignedIn && userEmailVerified && userEmail.equals(ADMIN_EMAIL, ignoreCase = true)
+    val isAgent: Boolean
+        get() = isSignedIn && userRole.equals(USER_ROLE_AGENT, ignoreCase = true)
     val isRegistered: Boolean get() = localProfile != null
     /** Exams beyond Part 1 unlock once the student registers their info OR signs in with Google. */
     val isUnlocked: Boolean get() = isRegistered || isSignedIn
@@ -404,7 +416,64 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                             grade = remote.grade.toInt().coerceIn(9, 12),
                         )
                         localStore.saveProfile(local)
-                        _uiState.update { it.copy(localProfile = local) }
+                        val wasAgent = _uiState.value.isAgent
+                        val nowAgent = remote.isAgent
+                        val resolvedRole = if (nowAgent) USER_ROLE_AGENT else USER_ROLE_STUDENT
+                        val promotedAtMs = remote.agentPromotedAt?.toDate()?.time
+
+                        if (nowAgent) {
+                            val firstTimeForUid = !localStore.hasAutoOpenedAgentForUid(uid)
+                            val justPromotedLive = syncedOnce && !wasAgent
+                            val shouldAutoOpen = justPromotedLive || firstTimeForUid
+                            if (shouldAutoOpen) {
+                                localStore.markAutoOpenedAgentForUid(uid)
+                                localStore.savePreferredMode(AppMode.AGENT)
+                            }
+                            val targetMode = if (shouldAutoOpen) AppMode.AGENT else localStore.loadPreferredMode()
+                            _uiState.update { st ->
+                                val isBusy = st.currentScreen is AppScreen.DigitalExam || st.currentScreen == AppScreen.ActiveCall
+                                val autoNavigate = shouldAutoOpen && !isBusy
+                                st.copy(
+                                    localProfile = local,
+                                    userRole = resolvedRole,
+                                    agentCode = remote.agentCode,
+                                    agentPromotedAtMillis = promotedAtMs,
+                                    activeMode = targetMode,
+                                    currentScreen = if (autoNavigate) AppScreen.Agent else st.currentScreen,
+                                    backStack = if (autoNavigate) emptyList() else st.backStack,
+                                    statusMessage = if (justPromotedLive) {
+                                        "You have been promoted to BR@VO Agent! Agent Mode is unlocked."
+                                    } else if (firstTimeForUid) {
+                                        "Welcome to Agent Mode! Use the top button anytime to switch back."
+                                    } else {
+                                        st.statusMessage
+                                    },
+                                )
+                            }
+                        } else {
+                            if (wasAgent || _uiState.value.activeMode == AppMode.AGENT) {
+                                localStore.clearAutoOpenedAgentForUid(uid)
+                                localStore.savePreferredMode(AppMode.STUDENT)
+                            }
+                            _uiState.update { st ->
+                                val revokeScreen = st.currentScreen == AppScreen.Agent
+                                st.copy(
+                                    localProfile = local,
+                                    userRole = USER_ROLE_STUDENT,
+                                    agentCode = "",
+                                    agentPromotedAtMillis = null,
+                                    activeMode = AppMode.STUDENT,
+                                    currentScreen = if (revokeScreen) AppScreen.Home else st.currentScreen,
+                                    backStack = if (revokeScreen) emptyList() else st.backStack,
+                                    statusMessage = if (wasAgent && syncedOnce) {
+                                        "Agent access was removed by the admin."
+                                    } else {
+                                        st.statusMessage
+                                    },
+                                )
+                            }
+                        }
+                        syncedOnce = true
                     } else if (!syncedOnce) {
                         syncedOnce = true
                         val existingLocal = _uiState.value.localProfile
@@ -549,8 +618,15 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                 adminState = UiState.Loading,
                 releasedAnalyticsMeta = null,
                 studentReportState = UiState.Success(null),
+                userRole = USER_ROLE_STUDENT,
+                agentCode = "",
+                agentPromotedAtMillis = null,
+                activeMode = AppMode.STUDENT,
+                updatingAgentUserId = null,
+                currentScreen = if (it.currentScreen == AppScreen.Agent) AppScreen.Home else it.currentScreen,
             )
         }
+        localStore.savePreferredMode(AppMode.STUDENT)
     }
 
     fun refreshAdminDashboard() {
@@ -669,6 +745,69 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setStudentAgentRole(student: StudentProfileRecord, promote: Boolean) {
+        if (!_uiState.value.isAdmin) return
+        val targetId = student.userId.ifBlank { student.id }
+        if (targetId.isBlank() || _uiState.value.updatingAgentUserId != null) return
+        _uiState.update { it.copy(updatingAgentUserId = targetId) }
+        viewModelScope.launch {
+            val res = repository.setUserAgentRole(student, promote)
+            res.onSuccess { updated ->
+                _uiState.update { st ->
+                    val currentSnapshot = (st.adminState as? UiState.Success)?.data
+                    val nextSnapshot = currentSnapshot?.copy(
+                        students = currentSnapshot.students.map { existing ->
+                            val existingId = existing.userId.ifBlank { existing.id }
+                            if (existingId == targetId) updated else existing
+                        },
+                    )
+                    val firstName = updated.fullName.ifBlank { "Student" }.substringBefore(" ")
+                    st.copy(
+                        updatingAgentUserId = null,
+                        adminState = nextSnapshot?.let { UiState.Success(it) } ?: st.adminState,
+                        statusMessage = if (promote) {
+                            "$firstName promoted to Agent (${updated.agentCode}). Their Agent page unlocks automatically."
+                        } else {
+                            "Removed Agent role from $firstName."
+                        },
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        updatingAgentUserId = null,
+                        statusMessage = err.localizedMessage ?: "Could not update agent role right now.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun switchToAgentMode() {
+        if (!_uiState.value.isAgent) return
+        stopTimer()
+        localStore.savePreferredMode(AppMode.AGENT)
+        _uiState.update {
+            it.copy(
+                activeMode = AppMode.AGENT,
+                currentScreen = AppScreen.Agent,
+                backStack = emptyList(),
+                activeExam = null,
+            )
+        }
+    }
+
+    fun switchToUserMode() {
+        localStore.savePreferredMode(AppMode.STUDENT)
+        _uiState.update {
+            it.copy(
+                activeMode = AppMode.STUDENT,
+                currentScreen = AppScreen.Home,
+                backStack = emptyList(),
+            )
+        }
+    }
+
     fun navigateTo(screen: AppScreen) {
         _uiState.update { st ->
             if (st.currentScreen == screen) return@update st
@@ -681,10 +820,14 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchTopTab(target: AppScreen) {
         stopTimer()
+        if (target != AppScreen.Agent && _uiState.value.activeMode == AppMode.AGENT) {
+            localStore.savePreferredMode(AppMode.STUDENT)
+        }
         _uiState.update {
             it.copy(
                 currentScreen = target,
                 backStack = emptyList(),
+                activeMode = if (target == AppScreen.Agent) AppMode.AGENT else AppMode.STUDENT,
                 activeExam = if (target == AppScreen.Home || target == AppScreen.AiTutor || target == AppScreen.StudyCalls || target == AppScreen.Bookmarks) null else it.activeExam,
             )
         }

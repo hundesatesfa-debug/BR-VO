@@ -24,6 +24,15 @@ enum class ThemeMode(val id: String, val label: String) {
     }
 }
 
+enum class AppMode(val id: String, val label: String) {
+    STUDENT("student", "User Mode"),
+    AGENT("agent", "Agent Mode");
+
+    companion object {
+        fun fromId(id: String?): AppMode = entries.firstOrNull { it.id == id } ?: STUDENT
+    }
+}
+
 class StudentProfileStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -324,6 +333,26 @@ class StudentProfileStore(context: Context) {
         prefs.edit().putString(KEY_THEME_MODE, mode.id).apply()
     }
 
+    fun loadPreferredMode(): AppMode =
+        AppMode.fromId(prefs.getString(KEY_PREFERRED_MODE, AppMode.STUDENT.id))
+
+    fun savePreferredMode(mode: AppMode) {
+        prefs.edit().putString(KEY_PREFERRED_MODE, mode.id).apply()
+    }
+
+    fun hasAutoOpenedAgentForUid(uid: String): Boolean =
+        uid.isNotBlank() && prefs.getBoolean("$KEY_AGENT_AUTO_OPEN_PREFIX$uid", false)
+
+    fun markAutoOpenedAgentForUid(uid: String) {
+        if (uid.isBlank()) return
+        prefs.edit().putBoolean("$KEY_AGENT_AUTO_OPEN_PREFIX$uid", true).apply()
+    }
+
+    fun clearAutoOpenedAgentForUid(uid: String) {
+        if (uid.isBlank()) return
+        prefs.edit().remove("$KEY_AGENT_AUTO_OPEN_PREFIX$uid").apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "apex12_student_prefs"
         private const val KEY_NAME = "profile_full_name"
@@ -331,6 +360,8 @@ class StudentProfileStore(context: Context) {
         private const val KEY_STREAM = "profile_stream"
         private const val KEY_GRADE = "profile_grade"
         private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_PREFERRED_MODE = "app_preferred_mode"
+        private const val KEY_AGENT_AUTO_OPEN_PREFIX = "agent_auto_opened_"
         private const val KEY_ATTEMPTS = "local_attempts_json"
         private const val KEY_PROGRESS = "local_progress_json"
         private const val KEY_BOOKMARKS = "local_bookmarks_json"

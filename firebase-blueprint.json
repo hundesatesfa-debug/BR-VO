@@ -177,6 +177,10 @@
         "phoneNumber": { "type": "string", "description": "Student phone number." },
         "stream": { "type": "string", "description": "Academic stream: natural or social." },
         "grade": { "type": "integer", "description": "Grade level (9, 10, 11, or 12)." },
+        "role": { "type": "string", "description": "Access role: student (default) or agent (admin-promoted only)." },
+        "agentCode": { "type": "string", "description": "Unique BR@VO Agent code assigned upon promotion (e.g. BRV-K7M2P9)." },
+        "agentPromotedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when promoted by admin." },
+        "agentPromotedBy": { "type": "string", "description": "Admin Firebase Auth UID who granted agent role." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
       },

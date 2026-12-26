@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,18 +25,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -79,6 +88,12 @@ private enum class AdminTab(val label: String) {
     STUDENTS("Students"),
 }
 
+private enum class StudentRoleFilter(val label: String) {
+    ALL("All"),
+    AGENTS("Agents"),
+    STUDENTS("Students"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminScreen(
@@ -86,8 +101,10 @@ fun AdminScreen(
     totalQuestionsCount: Int,
     adminEmail: String?,
     isReleasing: Boolean = false,
+    updatingAgentUserId: String? = null,
     onReleaseAnalysis: (String) -> Unit = {},
     onUnreleaseAnalysis: () -> Unit = {},
+    onSetStudentAgentRole: (student: StudentProfileRecord, promote: Boolean) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -95,6 +112,9 @@ fun AdminScreen(
 
     var selectedTab by remember { mutableStateOf(AdminTab.OVERVIEW) }
     var subjectFilter by remember { mutableStateOf("all") }
+    var roleFilter by remember { mutableStateOf(StudentRoleFilter.ALL) }
+    var studentSearchQuery by remember { mutableStateOf("") }
+    var pendingRoleChange by remember { mutableStateOf<Pair<StudentProfileRecord, Boolean>?>(null) }
     var expandedUserId by remember { mutableStateOf<String?>(null) }
     var showReleaseDialog by remember { mutableStateOf(false) }
     var releaseTitleInput by remember { mutableStateOf("Week 1 Performance Release") }
@@ -216,6 +236,7 @@ fun AdminScreen(
                         val students = snapshot.students
                         val cohort = snapshot.cohortAnalytics
                         val totalStudents = students.size
+                        val agentsCount = students.count { it.isAgent }
                         val gradeCounts = listOf(9, 10, 11, 12).associateWith { g ->
                             students.count { it.grade.toInt() == g }
                         }
@@ -278,7 +299,7 @@ fun AdminScreen(
                                                 icon = Icons.Rounded.Groups,
                                                 label = "REGISTERED",
                                                 value = "$totalStudents",
-                                                sublabel = "${cohort.rankedStudents.size} with attempts",
+                                                sublabel = "${cohort.rankedStudents.size} with attempts • $agentsCount agents",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.weight(1f),
                                             )
@@ -290,6 +311,62 @@ fun AdminScreen(
                                                 tint = MaterialTheme.colorScheme.secondary,
                                                 modifier = Modifier.weight(1f),
                                             )
+                                        }
+                                    }
+
+                                    item {
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    selectedTab = AdminTab.STUDENTS
+                                                    roleFilter = StudentRoleFilter.AGENTS
+                                                }
+                                                .testTag("admin_manage_agents_card"),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.SupportAgent,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "BR@VO Agents ($agentsCount)",
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                    )
+                                                    Text(
+                                                        text = "Promote any registered student to Agent for automatic Agent Mode access.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        selectedTab = AdminTab.STUDENTS
+                                                        roleFilter = StudentRoleFilter.ALL
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 48.dp),
+                                                ) {
+                                                    Text("Manage")
+                                                }
+                                            }
                                         }
                                     }
 
@@ -344,14 +421,67 @@ fun AdminScreen(
                                 }
 
                                 AdminTab.STUDENTS -> {
-                                    item {
-                                        Text(
-                                            text = "Registered Students ($totalStudents)",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                        )
+                                    val query = studentSearchQuery.trim().lowercase()
+                                    val filteredStudents = students.filter { st ->
+                                        val matchesRole = when (roleFilter) {
+                                            StudentRoleFilter.ALL -> true
+                                            StudentRoleFilter.AGENTS -> st.isAgent
+                                            StudentRoleFilter.STUDENTS -> !st.isAgent
+                                        }
+                                        val matchesQuery = query.isEmpty() ||
+                                            st.fullName.lowercase().contains(query) ||
+                                            st.phoneNumber.lowercase().contains(query) ||
+                                            st.agentCode.lowercase().contains(query)
+                                        matchesRole && matchesQuery
                                     }
-                                    if (students.isEmpty()) {
+
+                                    item {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(
+                                                text = "Registered Students ($totalStudents) • Agents ($agentsCount)",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                            )
+                                            OutlinedTextField(
+                                                value = studentSearchQuery,
+                                                onValueChange = { studentSearchQuery = it.take(60) },
+                                                placeholder = { Text("Search name, phone, or agent code") },
+                                                leadingIcon = {
+                                                    Icon(Icons.Rounded.Search, contentDescription = null)
+                                                },
+                                                trailingIcon = if (studentSearchQuery.isNotEmpty()) {
+                                                    {
+                                                        IconButton(onClick = { studentSearchQuery = "" }) {
+                                                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                                        }
+                                                    }
+                                                } else null,
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("admin_student_search_input"),
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                StudentRoleFilter.entries.forEach { filter ->
+                                                    val count = when (filter) {
+                                                        StudentRoleFilter.ALL -> totalStudents
+                                                        StudentRoleFilter.AGENTS -> agentsCount
+                                                        StudentRoleFilter.STUDENTS -> totalStudents - agentsCount
+                                                    }
+                                                    FilterChip(
+                                                        selected = roleFilter == filter,
+                                                        onClick = { roleFilter = filter },
+                                                        label = { Text("${filter.label} ($count)") },
+                                                        modifier = Modifier
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("admin_filter_${filter.name.lowercase()}"),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (filteredStudents.isEmpty()) {
                                         item {
                                             Surface(
                                                 shape = RoundedCornerShape(18.dp),
@@ -360,7 +490,11 @@ fun AdminScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
                                                 Text(
-                                                    text = "No cloud-synced student profiles registered yet. Students who sign in with Google and save their profile appear here automatically.",
+                                                    text = if (students.isEmpty()) {
+                                                        "No cloud-synced student profiles registered yet. Students who sign in with Google and save their profile appear here automatically."
+                                                    } else {
+                                                        "No matching students found for this filter."
+                                                    },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(18.dp),
@@ -368,8 +502,15 @@ fun AdminScreen(
                                             }
                                         }
                                     } else {
-                                        items(students, key = { it.id.ifBlank { it.userId } }) { student ->
-                                            StudentDirectoryRow(student)
+                                        items(filteredStudents, key = { it.id.ifBlank { it.userId } }) { student ->
+                                            val rowId = student.userId.ifBlank { student.id }
+                                            StudentDirectoryRow(
+                                                student = student,
+                                                isUpdating = updatingAgentUserId == rowId,
+                                                isAnyUpdating = updatingAgentUserId != null,
+                                                onPromoteClick = { pendingRoleChange = student to true },
+                                                onDemoteClick = { pendingRoleChange = student to false },
+                                            )
                                         }
                                     }
                                 }
@@ -433,6 +574,75 @@ fun AdminScreen(
                                 },
                                 dismissButton = {
                                     TextButton(onClick = { showReleaseDialog = false }) {
+                                        Text("Cancel")
+                                    }
+                                },
+                            )
+                        }
+
+                        pendingRoleChange?.let { (student, promote) ->
+                            val studentName = student.fullName.ifBlank { "this student" }
+                            AlertDialog(
+                                onDismissRequest = { pendingRoleChange = null },
+                                shape = RoundedCornerShape(24.dp),
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                icon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .background(
+                                                if (promote) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.errorContainer,
+                                                CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (promote) Icons.Rounded.SupportAgent else Icons.Rounded.PersonRemove,
+                                            contentDescription = null,
+                                            tint = if (promote) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                },
+                                title = {
+                                    Text(if (promote) "Promote to Agent?" else "Remove Agent Role?")
+                                },
+                                text = {
+                                    Text(
+                                        if (promote) {
+                                            "$studentName will automatically unlock the Agent Hub with a unique Agent Code and can switch between Agent Mode and User Mode with one tap."
+                                        } else {
+                                            "$studentName will lose Agent Hub access and be returned to normal User Mode immediately."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            pendingRoleChange = null
+                                            onSetStudentAgentRole(student, promote)
+                                        },
+                                        colors = if (promote) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError,
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("admin_confirm_agent_role_button"),
+                                    ) {
+                                        Text(if (promote) "Make Agent" else "Remove Agent")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(
+                                        onClick = { pendingRoleChange = null },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
                                         Text("Cancel")
                                     }
                                 },
@@ -838,57 +1048,165 @@ private fun InfoLine(label: String, value: String) {
 }
 
 @Composable
-private fun StudentDirectoryRow(student: StudentProfileRecord) {
+private fun StudentDirectoryRow(
+    student: StudentProfileRecord,
+    isUpdating: Boolean,
+    isAnyUpdating: Boolean,
+    onPromoteClick: () -> Unit,
+    onDemoteClick: () -> Unit,
+) {
     val initial = student.fullName.firstOrNull()?.uppercaseChar() ?: 'S'
     val streamLabel = if (student.stream == StreamType.SOCIAL.id) "Social" else "Natural"
+    val rowId = student.userId.ifBlank { student.id }
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (student.isAgent) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = initial.toString(),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (student.isAgent) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.primaryContainer,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = initial.toString(),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (student.isAgent) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = student.fullName.ifBlank { "Unnamed Student" },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (student.isAgent) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Verified,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = "AGENT",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Grade ${student.grade} • $streamLabel Science" +
+                            if (student.phoneNumber.isNotBlank()) " • ${student.phoneNumber}" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (student.isAgent && student.agentCode.isNotBlank()) {
+                        Text(
+                            text = "Code: ${student.agentCode}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = student.fullName.ifBlank { "Unnamed Student" },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "Grade ${student.grade} • $streamLabel Science",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Text(
-                    text = "G${student.grade}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+                if (student.isAgent) {
+                    OutlinedButton(
+                        onClick = onDemoteClick,
+                        enabled = !isAnyUpdating,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_demote_agent_$rowId"),
+                    ) {
+                        if (isUpdating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.PersonRemove,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text("Remove Agent")
+                    }
+                } else {
+                    Button(
+                        onClick = onPromoteClick,
+                        enabled = !isAnyUpdating,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_promote_agent_$rowId"),
+                    ) {
+                        if (isUpdating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.SupportAgent,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text("Make Agent")
+                    }
+                }
             }
         }
     }

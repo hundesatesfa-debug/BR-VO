@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -92,6 +93,7 @@ fun HomeScreen(
     onOpenGeographyExams: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenMyAnalysis: () -> Unit = {},
+    onOpenAgentMode: () -> Unit = {},
     availableUpdateVersion: String? = null,
     onCheckForUpdates: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
@@ -137,6 +139,7 @@ fun HomeScreen(
                     isUnlocked = uiState.isUnlocked,
                     isSignedIn = uiState.isSignedIn,
                     isAdmin = uiState.isAdmin,
+                    isAgent = uiState.isAgent,
                     isDarkTheme = isDarkTheme,
                     displayName = uiState.displayStudentName,
                     subtitle = uiState.localProfile?.let { "${it.gradeLabel} • ${it.stream.label}" } ?: uiState.userEmail,
@@ -149,6 +152,7 @@ fun HomeScreen(
                     onOpenGeographyExams = onOpenGeographyExams,
                     onOpenAdmin = onOpenAdmin,
                     onOpenMyAnalysis = onOpenMyAnalysis,
+                    onOpenAgentMode = onOpenAgentMode,
                     availableUpdateVersion = availableUpdateVersion,
                     onCheckForUpdates = onCheckForUpdates,
                     onSignOut = onSignOut,
@@ -620,6 +624,7 @@ private fun HomeTopBar(
     isUnlocked: Boolean,
     isSignedIn: Boolean,
     isAdmin: Boolean,
+    isAgent: Boolean,
     isDarkTheme: Boolean,
     displayName: String?,
     subtitle: String?,
@@ -632,6 +637,7 @@ private fun HomeTopBar(
     onOpenGeographyExams: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenMyAnalysis: () -> Unit,
+    onOpenAgentMode: () -> Unit,
     availableUpdateVersion: String?,
     onCheckForUpdates: () -> Unit,
     onSignOut: () -> Unit,
@@ -770,6 +776,17 @@ private fun HomeTopBar(
                         modifier = Modifier.testTag("menu_my_analysis"),
                     )
                 }
+                if (isAgent) {
+                    DropdownMenuItem(
+                        text = { Text("Switch to Agent Mode") },
+                        leadingIcon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenAgentMode()
+                        },
+                        modifier = Modifier.testTag("menu_agent_mode"),
+                    )
+                }
                 if (isAdmin) {
                     DropdownMenuItem(
                         text = { Text("Admin Dashboard") },
@@ -799,6 +816,37 @@ private fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (isAgent) {
+                Surface(
+                    onClick = onOpenAgentMode,
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("home_switch_to_agent_mode"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SupportAgent,
+                            contentDescription = "Switch to Agent Mode",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Agent",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface,

@@ -104,8 +104,28 @@ service cloud.firestore {
              data.phoneNumber.matches('^[+0-9 ()\\-]+$') &&
              data.stream is string && (data.stream == 'natural' || data.stream == 'social') &&
              data.grade is int && data.grade >= 9 && data.grade <= 12 &&
+             (!('role' in data) || data.role in ['student', 'agent']) &&
+             (!('agentCode' in data) || (data.agentCode is string && data.agentCode.size() <= 16 && data.agentCode.matches('^[A-Z0-9\\-]*$'))) &&
+             (!('agentPromotedBy' in data) || (data.agentPromotedBy is string && data.agentPromotedBy.size() <= 128)) &&
+             (!('agentPromotedAt' in data) || data.agentPromotedAt == null || (data.agentPromotedAt is timestamp && data.agentPromotedAt <= request.time)) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminRoleUpdate(data) {
+      return data.role is string && data.role in ['student', 'agent'] &&
+             data.updatedAt is timestamp && data.updatedAt == request.time &&
+             (
+               (data.role == 'agent' &&
+                 data.agentCode is string && data.agentCode.size() >= 4 && data.agentCode.size() <= 16 &&
+                 data.agentCode.matches('^[A-Z0-9\\-]+$') &&
+                 data.agentPromotedBy is string && data.agentPromotedBy == request.auth.uid &&
+                 data.agentPromotedAt is timestamp && data.agentPromotedAt <= request.time) ||
+               (data.role == 'student' &&
+                 (!('agentCode' in data) || data.agentCode == '') &&
+                 (!('agentPromotedBy' in data) || data.agentPromotedBy == '') &&
+                 (!('agentPromotedAt' in data) || data.agentPromotedAt == null))
+             );
     }
 
     // Validation blueprint: CachedExplanation (write-once, key-bound)
@@ -216,18 +236,27 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'userId', 'fullName', 'phoneNumber', 'stream', 'grade',
-                         'createdAt', 'updatedAt'
+                         'role', 'createdAt', 'updatedAt'
                        ]) &&
+                       (!('role' in incoming()) || incoming().role == 'student') &&
                        isValidUserProfile(incoming(), userId) &&
                        incoming().createdAt == request.time;
 
-      allow update: if isOwner(userId) &&
-                       isValidUserProfile(incoming(), userId) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'fullName', 'phoneNumber', 'stream', 'grade', 'updatedAt'
-                       ]);
+      allow update: if (isOwner(userId) &&
+                        isValidUserProfile(incoming(), userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly([
+                          'fullName', 'phoneNumber', 'stream', 'grade', 'updatedAt'
+                        ])) ||
+                       (isAdmin() &&
+                        isValidUserProfile(incoming(), userId) &&
+                        isValidAdminRoleUpdate(incoming()) &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly([
+                          'role', 'agentCode', 'agentPromotedAt', 'agentPromotedBy', 'updatedAt'
+                        ]));
 
       allow delete: if isOwner(userId);
     }

@@ -60,9 +60,18 @@ data class StudentProfileRecord(
     val phoneNumber: String = "",
     val stream: String = StreamType.NATURAL.id,
     val grade: Long = 12L,
+    val role: String = USER_ROLE_STUDENT,
+    val agentCode: String = "",
+    @ServerTimestamp val agentPromotedAt: Timestamp? = null,
+    val agentPromotedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
-)
+) {
+    val isAgent: Boolean get() = role.equals(USER_ROLE_AGENT, ignoreCase = true)
+}
+
+const val USER_ROLE_STUDENT = "student"
+const val USER_ROLE_AGENT = "agent"
 
 @Keep
 @IgnoreExtraProperties
