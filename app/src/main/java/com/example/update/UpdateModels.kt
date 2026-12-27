@@ -5,15 +5,19 @@ import java.io.File
 object UpdateConfig {
     const val GITHUB_REPO_OWNER = "hundesatesfa-debug"
     const val GITHUB_REPO_NAME = "BR-VO"
+    const val MANIFEST_ASSET_NAME = "update-manifest.json"
     const val GITHUB_LATEST_RELEASE_URL =
         "https://api.github.com/repos/$GITHUB_REPO_OWNER/$GITHUB_REPO_NAME/releases/latest"
+    const val GITHUB_LATEST_DOWNLOAD_BASE_URL =
+        "https://github.com/$GITHUB_REPO_OWNER/$GITHUB_REPO_NAME/releases/latest/download"
+    const val GITHUB_LATEST_MANIFEST_URL =
+        "$GITHUB_LATEST_DOWNLOAD_BASE_URL/$MANIFEST_ASSET_NAME"
     const val DEFAULT_CHECK_INTERVAL_MILLIS = 12L * 60L * 60L * 1000L // 12 hours
     const val MAX_MANIFEST_BYTES = 64L * 1024L // 64 KB
     const val MAX_APK_BYTES = 250L * 1024L * 1024L // 250 MB safety cap
     const val CONNECT_TIMEOUT_MS = 10_000
     const val READ_TIMEOUT_MS = 20_000
     const val MAX_REDIRECTS = 5
-    const val MANIFEST_ASSET_NAME = "update-manifest.json"
     const val MSG_LATEST_VERSION = "You are using the latest version of BR@VO."
     const val MSG_UPDATE_AVAILABLE = "A new version of BR@VO is available."
     const val MSG_OFFLINE = "No internet connection. Connect to check for updates."

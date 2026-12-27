@@ -11,6 +11,7 @@ import com.example.update.GitHubUpdateRepository
 import com.example.update.ReleaseParseResult
 import com.example.update.UpdateCheckResult
 import com.example.update.UpdateConfig
+import com.example.update.UpdateManifest
 import com.example.update.UpdateStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -205,6 +206,71 @@ class AppUpdateTest {
         assertFalse(GitHubReleaseParser.isUpdateAvailable(currentVersionCode = 2, latestVersionCode = 2))
         assertFalse(GitHubReleaseParser.isUpdateAvailable(currentVersionCode = 3, latestVersionCode = 2))
         assertFalse(GitHubReleaseParser.isUpdateAvailable(currentVersionCode = 1, latestVersionCode = 0))
+    }
+
+    @Test
+    fun `direct manifest release builder uses rate-limit-free latest download urls`() {
+        val manifestUrl = UpdateConfig.GITHUB_LATEST_MANIFEST_URL
+        val expectedApkUrl = "${UpdateConfig.GITHUB_LATEST_DOWNLOAD_BASE_URL}/BRVO-v2.1-vc3.apk"
+        assertTrue(GitHubReleaseParser.isTrustedHttpsUrl(manifestUrl))
+        assertTrue(GitHubReleaseParser.isTrustedHttpsUrl(expectedApkUrl))
+
+        val manifest = UpdateManifest(
+            versionCode = 3,
+            versionName = "2.1",
+            apkName = "BRVO-v2.1-vc3.apk",
+            sha256 = "d".repeat(64),
+            releaseNotes = "Added offline practice\nversionCode: 3",
+        )
+        val result = GitHubReleaseParser.buildReleaseFromDirectManifest(manifest)
+        assertTrue(result is ReleaseParseResult.Success)
+        val info = (result as ReleaseParseResult.Success).release
+        assertEquals(3, info.versionCode)
+        assertEquals("2.1", info.versionName)
+        assertEquals("v2.1", info.tagName)
+        assertEquals("BRVO-v2.1-vc3.apk", info.apkAssetName)
+        assertEquals(expectedApkUrl, info.apkDownloadUrl)
+        assertEquals(manifestUrl, info.manifestDownloadUrl)
+        assertEquals(0L, info.apkSizeBytes)
+        assertEquals("d".repeat(64), info.expectedSha256)
+        assertEquals("Added offline practice", info.releaseNotes)
+
+        val prefixed = GitHubReleaseParser.buildReleaseFromDirectManifest(
+            manifest.copy(versionName = "v2.1"),
+        )
+        assertTrue(prefixed is ReleaseParseResult.Success)
+        assertEquals("v2.1", (prefixed as ReleaseParseResult.Success).release.tagName)
+    }
+
+    @Test
+    fun `direct manifest release builder rejects unsafe filenames missing sha and untrusted urls`() {
+        val validSha = "e".repeat(64)
+        val base = UpdateManifest(
+            versionCode = 3,
+            versionName = "2.1",
+            apkName = "BRVO-v2.1-vc3.apk",
+            sha256 = validSha,
+        )
+
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(versionCode = 0)) is ReleaseParseResult.Invalid)
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(apkName = null)) is ReleaseParseResult.Invalid)
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(apkName = "../evil.apk")) is ReleaseParseResult.Invalid)
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(apkName = "dir/BRVO.apk")) is ReleaseParseResult.Invalid)
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(apkName = "notes.txt")) is ReleaseParseResult.Invalid)
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(sha256 = null)) is ReleaseParseResult.Invalid)
+        assertTrue(GitHubReleaseParser.buildReleaseFromDirectManifest(base.copy(sha256 = "not-a-hash")) is ReleaseParseResult.Invalid)
+        assertTrue(
+            GitHubReleaseParser.buildReleaseFromDirectManifest(
+                manifest = base,
+                manifestUrl = "https://evil.example.com/update-manifest.json",
+            ) is ReleaseParseResult.Invalid,
+        )
+        assertTrue(
+            GitHubReleaseParser.buildReleaseFromDirectManifest(
+                manifest = base,
+                downloadBaseUrl = "http://github.com/hundesatesfa-debug/BR-VO/releases/latest/download",
+            ) is ReleaseParseResult.Invalid,
+        )
     }
 
     // -------------------------------------------------------------------------

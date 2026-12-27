@@ -23,6 +23,7 @@ object GitHubReleaseParser {
     private val TAG_PLUS_VC_REGEX = Regex("\\+(\\d{1,9})$")
     private val TAG_VC_REGEX = Regex("(?:^|[._\\-])(?:vc|build)(\\d{1,9})$", RegexOption.IGNORE_CASE)
     private val SHA256_REGEX = Regex("^[a-fA-F0-9]{64}$")
+    private val SAFE_APK_FILENAME_REGEX = Regex("^[A-Za-z0-9._+\\-]+\\.apk$", RegexOption.IGNORE_CASE)
     private val METADATA_LINE_REGEX = Regex("(?im)^\\s*(?:<!--.*?-->|version[ _-]?code\\s*[:=]\\s*\\d+)\\s*$")
 
     fun isTrustedHttpsUrl(rawUrl: String): Boolean {
@@ -59,6 +60,62 @@ object GitHubReleaseParser {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Builds a [GitHubReleaseInfo] directly from `update-manifest.json` using GitHub's
+     * rate-limit-free `/releases/latest/download/<apkName>` endpoint, bypassing `api.github.com`.
+     */
+    fun buildReleaseFromDirectManifest(
+        manifest: UpdateManifest,
+        manifestUrl: String = UpdateConfig.GITHUB_LATEST_MANIFEST_URL,
+        downloadBaseUrl: String = UpdateConfig.GITHUB_LATEST_DOWNLOAD_BASE_URL,
+    ): ReleaseParseResult {
+        if (manifest.versionCode <= 0) {
+            return ReleaseParseResult.Invalid("Update manifest is missing a valid versionCode.")
+        }
+
+        val apkName = manifest.apkName?.trim().orEmpty()
+        if (apkName.isEmpty() || apkName.contains("..") || !SAFE_APK_FILENAME_REGEX.matches(apkName)) {
+            return ReleaseParseResult.Invalid("Update manifest contains an invalid APK filename.")
+        }
+
+        val expectedSha256 = manifest.sha256
+            ?.trim()
+            ?.removePrefix("sha256:")
+            ?.lowercase()
+            ?.takeIf { SHA256_REGEX.matches(it) }
+            ?: return ReleaseParseResult.Invalid("Update manifest is missing a valid SHA-256 checksum.")
+
+        val normalizedBase = downloadBaseUrl.trim().trimEnd('/')
+        val apkUrl = "$normalizedBase/$apkName"
+        if (!isTrustedHttpsUrl(manifestUrl) || !isTrustedHttpsUrl(apkUrl)) {
+            return ReleaseParseResult.Invalid("Update manifest points to an untrusted URL.")
+        }
+
+        val resolvedVersionName = manifest.versionName.trim().ifBlank { "v${manifest.versionCode}" }.take(40)
+        val tagName = if (resolvedVersionName.startsWith("v", ignoreCase = true)) {
+            resolvedVersionName
+        } else {
+            "v$resolvedVersionName"
+        }
+        val cleanedNotes = cleanReleaseNotes(manifest.releaseNotes.orEmpty())
+            .ifBlank { "Bug fixes and performance improvements." }
+
+        return ReleaseParseResult.Success(
+            GitHubReleaseInfo(
+                tagName = tagName,
+                versionName = resolvedVersionName,
+                versionCode = manifest.versionCode,
+                releaseNotes = cleanedNotes,
+                apkAssetName = apkName,
+                apkDownloadUrl = apkUrl,
+                apkSizeBytes = 0L,
+                expectedSha256 = expectedSha256,
+                publishedAt = "",
+                manifestDownloadUrl = manifestUrl,
+            ),
+        )
     }
 
     /**

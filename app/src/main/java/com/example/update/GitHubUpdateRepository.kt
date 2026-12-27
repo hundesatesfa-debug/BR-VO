@@ -145,12 +145,26 @@ open class GitHubUpdateRepository(
             return UpdateCheckResult.Error(UpdateConfig.MSG_OFFLINE)
         }
 
+        val directOutcome = tryFetchDirectManifestRelease(currentVersionName)
+        when (directOutcome) {
+            is DirectManifestOutcome.Success -> {
+                return finalizeParsedRelease(directOutcome.release, currentVersionCode, now)
+            }
+            DirectManifestOutcome.Offline -> {
+                return UpdateCheckResult.Error(UpdateConfig.MSG_OFFLINE)
+            }
+            DirectManifestOutcome.FallbackToApi -> {
+                // Continue to GitHub REST API fallback (e.g., older releases without update-manifest.json)
+            }
+        }
+
         return try {
             val releaseJson = httpGetString(
                 urlString = UpdateConfig.GITHUB_LATEST_RELEASE_URL,
                 userAgent = "BRVO-Android-Updater/$currentVersionName",
                 acceptHeader = "application/vnd.github+json",
                 maxBytes = 512L * 1024L,
+                noCache = true,
             )
 
             // If a manifest asset is attached, fetch it first for authoritative versionCode & SHA-256
@@ -162,6 +176,7 @@ open class GitHubUpdateRepository(
                         userAgent = "BRVO-Android-Updater/$currentVersionName",
                         acceptHeader = "application/json",
                         maxBytes = UpdateConfig.MAX_MANIFEST_BYTES,
+                        noCache = true,
                     )
                     GitHubReleaseParser.parseManifestJson(rawManifest)
                 } catch (e: CancellationException) {
@@ -172,22 +187,14 @@ open class GitHubUpdateRepository(
             }
 
             val parsed = GitHubReleaseParser.parseReleaseJson(releaseJson, manifestOverride = manifest)
-            setLastCheckedAtMillis(now)
-
             when (parsed) {
                 is ReleaseParseResult.Invalid -> {
+                    setLastCheckedAtMillis(now)
                     clearCachedAvailableRelease()
                     UpdateCheckResult.Error(parsed.reason)
                 }
                 is ReleaseParseResult.Success -> {
-                    val release = parsed.release
-                    if (GitHubReleaseParser.isUpdateAvailable(currentVersionCode, release.versionCode)) {
-                        saveCachedAvailableRelease(release)
-                        UpdateCheckResult.UpdateAvailable(release)
-                    } else {
-                        clearCachedAvailableRelease()
-                        UpdateCheckResult.UpToDate(UpdateConfig.MSG_LATEST_VERSION)
-                    }
+                    finalizeParsedRelease(parsed.release, currentVersionCode, now)
                 }
             }
         } catch (e: CancellationException) {
@@ -199,7 +206,9 @@ open class GitHubUpdateRepository(
                     clearCachedAvailableRelease()
                     UpdateCheckResult.UpToDate(UpdateConfig.MSG_LATEST_VERSION)
                 }
-                403, 429 -> UpdateCheckResult.Error("GitHub rate limit reached. Please try again later.")
+                403, 429 -> UpdateCheckResult.Error(
+                    "Update server is temporarily busy (GitHub rate limit). Please try again in a few minutes.",
+                )
                 else -> UpdateCheckResult.Error("Update server unavailable (HTTP ${e.code}). Please try again later.")
             }
         } catch (_: UnknownHostException) {
@@ -210,6 +219,53 @@ open class GitHubUpdateRepository(
             UpdateCheckResult.Error("Could not reach GitHub right now. Please check your connection and try again.")
         } catch (_: Exception) {
             UpdateCheckResult.Error("Unable to check for updates right now.")
+        }
+    }
+
+    private fun finalizeParsedRelease(
+        release: GitHubReleaseInfo,
+        currentVersionCode: Int,
+        now: Long,
+    ): UpdateCheckResult {
+        setLastCheckedAtMillis(now)
+        return if (GitHubReleaseParser.isUpdateAvailable(currentVersionCode, release.versionCode)) {
+            saveCachedAvailableRelease(release)
+            UpdateCheckResult.UpdateAvailable(release)
+        } else {
+            clearCachedAvailableRelease()
+            UpdateCheckResult.UpToDate(UpdateConfig.MSG_LATEST_VERSION)
+        }
+    }
+
+    private sealed interface DirectManifestOutcome {
+        data class Success(val release: GitHubReleaseInfo) : DirectManifestOutcome
+        data object Offline : DirectManifestOutcome
+        data object FallbackToApi : DirectManifestOutcome
+    }
+
+    private suspend fun tryFetchDirectManifestRelease(
+        currentVersionName: String,
+    ): DirectManifestOutcome {
+        return try {
+            val rawManifest = httpGetString(
+                urlString = UpdateConfig.GITHUB_LATEST_MANIFEST_URL,
+                userAgent = "BRVO-Android-Updater/$currentVersionName",
+                acceptHeader = "application/json",
+                maxBytes = UpdateConfig.MAX_MANIFEST_BYTES,
+                noCache = true,
+            )
+            val manifest = GitHubReleaseParser.parseManifestJson(rawManifest)
+                ?: return DirectManifestOutcome.FallbackToApi
+            when (val built = GitHubReleaseParser.buildReleaseFromDirectManifest(manifest)) {
+                is ReleaseParseResult.Success -> DirectManifestOutcome.Success(built.release)
+                is ReleaseParseResult.Invalid -> DirectManifestOutcome.FallbackToApi
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: UnknownHostException) {
+            DirectManifestOutcome.Offline
+        } catch (_: Exception) {
+            DirectManifestOutcome.FallbackToApi
         }
     }
 
@@ -377,8 +433,9 @@ open class GitHubUpdateRepository(
         userAgent: String,
         acceptHeader: String,
         maxBytes: Long,
+        noCache: Boolean = false,
     ): String {
-        val conn = openValidatedConnection(urlString, userAgent, acceptHeader)
+        val conn = openValidatedConnection(urlString, userAgent, acceptHeader, noCache = noCache)
         return try {
             val out = java.io.ByteArrayOutputStream()
             BufferedInputStream(conn.inputStream).use { input ->
@@ -404,6 +461,7 @@ open class GitHubUpdateRepository(
         startUrl: String,
         userAgent: String,
         acceptHeader: String,
+        noCache: Boolean = false,
     ): HttpURLConnection {
         var currentUrl = startUrl
         repeat(UpdateConfig.MAX_REDIRECTS + 1) {
@@ -417,6 +475,10 @@ open class GitHubUpdateRepository(
                 readTimeout = UpdateConfig.READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", userAgent)
                 setRequestProperty("Accept", acceptHeader)
+                if (noCache) {
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
             }
             val code = conn.responseCode
             if (code in 300..399) {
