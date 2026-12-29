@@ -1,14 +1,27 @@
 name: Build & Publish Signed Android Release
 
+# Automatic releases, Vercel-style: push app code to main and a new
+# release is built and published by itself. The version is computed
+# from the highest existing tag (v3.03 -> v3.04 -> v3.05 ...), the tag
+# is created automatically, and users receive the update in-app.
+# Add [skip release] to a commit message to push without releasing.
+# Running this workflow by hand with an existing tag rebuilds that tag.
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to build and attach assets to (e.g., v1.0.0)'
-        required: true
+        description: 'Existing release tag to rebuild (leave empty to auto-release main)'
+        required: false
         type: string
 
 permissions:
@@ -35,43 +48,55 @@ env:
 jobs:
   release:
     name: Build, Verify & Publish APK
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip release]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
-      - name: Validate trigger and resolve release tag
+      - name: Resolve release tag (auto-version on push to main)
         id: resolve_tag
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
 
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            TAG="${INPUT_TAG}"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "${INPUT_TAG//[[:space:]]/}" ]]; then
+            TAG="$(printf '%s' "$INPUT_TAG" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           else
-            TAG="${REF_NAME}"
-          fi
-
-          # Trim surrounding whitespace
-          TAG="$(printf '%s' "$TAG" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-
-          if [[ -z "$TAG" ]]; then
-            echo "::error::Release tag cannot be empty."
-            exit 1
+            # Push to main (or manual run without a tag): compute the next
+            # version from the highest existing vMAJOR.MINOR tag and create
+            # it on this commit. v3.03 -> v3.04, v3.99 -> v4.00.
+            EXISTING_TAGS="$(gh api "repos/${REPO}/tags?per_page=100" --jq '.[].name')"
+            TAG="$(printf '%s\n' "$EXISTING_TAGS" | python3 -c '
+          import re, sys
+          best = (0, 0)
+          for line in sys.stdin:
+              m = re.fullmatch(r"v(\d+)\.(\d+)(?:\.\d+)?", line.strip())
+              if m:
+                  best = max(best, (int(m.group(1)), int(m.group(2))))
+          major, minor = best
+          minor += 1
+          if minor > 99:
+              major, minor = major + 1, 0
+          print(f"v{major}.{minor:02d}")
+          ')"
+            echo "Auto-release: creating tag ${TAG} on ${GITHUB_SHA}"
+            gh api "repos/${REPO}/git/refs" \
+              -f ref="refs/tags/${TAG}" \
+              -f sha="${GITHUB_SHA}" >/dev/null
           fi
 
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?([._+-][A-Za-z0-9._-]+)?$ ]]; then
-            echo "::error::Invalid release tag format '$TAG'. Expected a version tag such as v1.0.0 or v1.1."
+            echo "::error::Invalid release tag format '$TAG'. Expected a version tag such as v3.04."
             exit 1
           fi
 
           # Verify tag exists on GitHub before checking out or building
           if ! gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
-            echo "::error::Git tag '${TAG}' was not found in repository '${REPO}'. Create or push the tag before running this workflow."
+            echo "::error::Git tag '${TAG}' was not found in repository '${REPO}'."
             exit 1
           fi
 
@@ -286,6 +311,7 @@ jobs:
         env:
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ steps.resolve_tag.outputs.tag }}
         run: |
           set -euo pipefail
 
