@@ -21,6 +21,14 @@ concurrency:
 env:
   EXPECTED_APPLICATION_ID: com.aistudio.grade12exam.zqmrxk
   EXPECTED_KEY_ALIAS: upload
+  # Permanent signing identity of BR@VO (certificate of the v3.03 release).
+  # Android only installs an update over an existing app when the signing
+  # certificate is identical, so this fingerprint must NEVER change.
+  # If a build fails this check, the ANDROID_KEYSTORE_BASE64 secret was
+  # replaced with a different keystore: restore the original keystore in
+  # the secret. Do NOT edit this value to match a new key, or every
+  # existing user will be forced to uninstall before they can update.
+  EXPECTED_SIGNING_CERT_SHA256: '4adc4c1722c2fadd179a999066d4aebbd2cac7d1147ea719f6b056d81ee34acd'
   MANIFEST_FILENAME: update-manifest.json
   MAX_APK_BYTES: '262144000' # 250 MB safety cap matching UpdateConfig.MAX_APK_BYTES
 
@@ -249,8 +257,30 @@ jobs:
             exit 1
           fi
 
+          # Fail fast if the secret keystore is not the permanent BR@VO key.
+          # Releases v1.0.0-v3.02 were each signed with a different key,
+          # which made every update uninstallable over the previous version.
+          CERT_SHA256="$(keytool -list -v \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass:env STORE_PASSWORD \
+            -alias "$EXPECTED_KEY_ALIAS" 2>/dev/null \
+            | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' \
+            | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+
+          if [[ ! "$CERT_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            rm -f "$KEYSTORE_FILE"
+            echo "::error::Could not read the SHA-256 certificate fingerprint from the decoded keystore."
+            exit 1
+          fi
+
+          if [[ "$CERT_SHA256" != "$EXPECTED_SIGNING_CERT_SHA256" ]]; then
+            rm -f "$KEYSTORE_FILE"
+            echo "::error::Signing key changed. Expected certificate ${EXPECTED_SIGNING_CERT_SHA256} but the ANDROID_KEYSTORE_BASE64 secret contains ${CERT_SHA256}. Restore the original permanent keystore in the secret; do not publish with a new key or existing users cannot update without uninstalling."
+            exit 1
+          fi
+
           echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
-          echo "Keystore decoded outside repository and alias '${EXPECTED_KEY_ALIAS}' verified."
+          echo "Keystore decoded outside repository, alias '${EXPECTED_KEY_ALIAS}' verified, signing certificate matches the permanent BR@VO identity."
 
       - name: Build signed release APK
         env:
@@ -301,10 +331,23 @@ jobs:
           fi
 
           # Confirm the APK has a valid cryptographic signature
-          if ! "$APKSIGNER" verify --print-certs "$RAW_APK"; then
+          if ! APKSIGNER_OUTPUT="$("$APKSIGNER" verify --print-certs "$RAW_APK")"; then
             echo "::error::APK signature verification failed."
             exit 1
           fi
+          echo "$APKSIGNER_OUTPUT"
+
+          # Confirm the APK was signed with the permanent BR@VO key, so an
+          # update can always install over the previous version.
+          APK_CERT_SHA256="$(printf '%s\n' "$APKSIGNER_OUTPUT" \
+            | sed -n 's/.*certificate SHA-256 digest:[[:space:]]*//p' \
+            | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+
+          if [[ "$APK_CERT_SHA256" != "$EXPECTED_SIGNING_CERT_SHA256" ]]; then
+            echo "::error::APK is signed with an unexpected certificate (${APK_CERT_SHA256:-unreadable}); expected ${EXPECTED_SIGNING_CERT_SHA256}. Refusing to publish an APK that existing users cannot install as an update."
+            exit 1
+          fi
+          echo "APK signing certificate verified against the permanent BR@VO identity."
 
           # Enforce APK size safety cap matching in-app updater
           APK_SIZE="$(stat -c%s "$RAW_APK")"
