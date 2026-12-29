@@ -8,6 +8,29 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Automatic release versioning: the Git tag is the single source of truth.
+// Tag v3.04 -> versionName "3.04", versionCode 304000.
+// Tag v3.05 -> versionName "3.05", versionCode 305000.
+// Tag v4.0  -> versionName "4.0",  versionCode 400000.
+// versionCode always increases with the tag, so updates always install
+// over the previous version. Never edit version numbers by hand again;
+// just create a higher tag. Local builds without a tag use the fallback.
+val releaseTag: String? = sequenceOf(
+  System.getenv("RELEASE_TAG"),
+  System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+).firstOrNull { !it.isNullOrBlank() && it.matches(Regex("v\\d+\\.\\d+(\\.\\d+)?")) }
+
+val releaseParts: List<Int>? =
+  releaseTag?.removePrefix("v")?.split(".")?.map { it.toInt() }
+
+val autoVersionCode: Int = if (releaseParts != null) {
+  releaseParts[0] * 100000 + releaseParts[1] * 1000 + (releaseParts.getOrNull(2) ?: 0)
+} else {
+  304000 // fallback for local builds; matches tag v3.04
+}
+
+val autoVersionName: String = releaseTag?.removePrefix("v") ?: "3.04"
+
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -16,8 +39,8 @@ android {
     applicationId = "com.aistudio.grade12exam.zqmrxk"
     minSdk = 24
     targetSdk = 37
-    versionCode = 3
-    versionName = "2.0"
+    versionCode = autoVersionCode
+    versionName = autoVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
