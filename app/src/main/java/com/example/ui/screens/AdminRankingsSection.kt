@@ -143,6 +143,7 @@ internal fun SubjectFilterRow(
         "biology" to "Biology",
         "chemistry" to "Chemistry",
         "geography" to "Geography",
+        "economics" to "Economics",
     )
     Row(
         modifier = Modifier

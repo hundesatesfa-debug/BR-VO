@@ -30,7 +30,7 @@ service cloud.firestore {
     }
 
     function isValidSubject(subjectId) {
-      return subjectId is string && subjectId in ['physics', 'biology', 'chemistry', 'geography'];
+      return subjectId is string && subjectId in ['physics', 'biology', 'chemistry', 'geography', 'economics'];
     }
 
     function isPercentConsistent(score, total, percent) {
@@ -181,7 +181,7 @@ service cloud.firestore {
       return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
              data.roomCode.matches('^[A-Z0-9]+$') &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
-             data.subjectId is string && data.subjectId in ['general', 'physics', 'biology', 'chemistry', 'geography'] &&
+             data.subjectId is string && data.subjectId in ['general', 'physics', 'biology', 'chemistry', 'geography', 'economics'] &&
              data.mode is string && data.mode in ['direct', 'group'] &&
              data.maxParticipants is int &&
              ((data.mode == 'direct' && data.maxParticipants == 2) ||

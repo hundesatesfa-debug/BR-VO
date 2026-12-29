@@ -89,16 +89,18 @@ object AnalyticsEngine {
         "biology" -> "Biology"
         "chemistry" -> "Chemistry"
         "geography" -> "Geography"
+        "economics" -> "Economics"
         else -> "Physics"
     }
 
     fun inferSubjectId(examId: String, rawSubjectId: String = ""): String {
         val clean = rawSubjectId.trim().lowercase()
-        if (clean == "physics" || clean == "biology" || clean == "chemistry" || clean == "geography") return clean
+        if (clean == "physics" || clean == "biology" || clean == "chemistry" || clean == "geography" || clean == "economics") return clean
         return when {
             examId.startsWith("bio_") -> "biology"
             examId.startsWith("chem_") -> "chemistry"
             examId.startsWith("geo_") -> "geography"
+            examId.startsWith("econ_") -> "economics"
             else -> "physics"
         }
     }
@@ -219,7 +221,7 @@ object AnalyticsEngine {
                 retakenTimelines.map { it.improvementDelta }.average().roundToInt().coerceIn(-100, 100)
             } else 0
 
-            val rawSubjects = listOf("physics", "biology", "chemistry", "geography").mapNotNull { subjId ->
+            val rawSubjects = listOf("physics", "biology", "chemistry", "geography", "economics").mapNotNull { subjId ->
                 val subjAttempts = ordered.filter { inferSubjectId(it.examId, it.subjectId) == subjId }
                 if (subjAttempts.isEmpty()) return@mapNotNull null
                 val subjTimelines = timelines.filter { it.subjectId == subjId }
@@ -269,7 +271,7 @@ object AnalyticsEngine {
 
         // Standard competition rank per subject (1, 2, 2, 4) based on subject averagePercent
         val subjectRankLookup = mutableMapOf<Pair<String, String>, Pair<Int, Int>>()
-        listOf("physics", "biology", "chemistry", "geography").forEach { subjId ->
+        listOf("physics", "biology", "chemistry", "geography", "economics").forEach { subjId ->
             val participants = rawList
                 .mapNotNull { st ->
                     st.rawSubjects.firstOrNull { it.subjectId == subjId }?.let { st.uid to it.averagePercent }
@@ -600,6 +602,7 @@ object AnalyticsEngine {
         "biology" -> 1
         "chemistry" -> 2
         "geography" -> 3
-        else -> 4
+        "economics" -> 4
+        else -> 5
     }
 }

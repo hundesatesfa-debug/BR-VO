@@ -55,6 +55,8 @@ fun SubjectListScreen(
     chemistryQuestionCount: Int,
     geographyPartCount: Int,
     geographyQuestionCount: Int,
+    economicsPartCount: Int,
+    economicsQuestionCount: Int,
     onBack: () -> Unit,
     onOpenSubject: (String) -> Unit,
 ) {
@@ -80,12 +82,17 @@ fun SubjectListScreen(
         }
     } else {
         PhysicsConstantsData.socialSubjects.map {
-            if (it.id == "geography") {
-                it.copy(
+            when (it.id) {
+                "geography" -> it.copy(
                     examCount = if (geographyPartCount > 0) geographyPartCount else it.examCount,
                     questionCount = if (geographyQuestionCount > 0) geographyQuestionCount else it.questionCount,
                 )
-            } else it
+                "economics" -> it.copy(
+                    examCount = if (economicsPartCount > 0) economicsPartCount else it.examCount,
+                    questionCount = if (economicsQuestionCount > 0) economicsQuestionCount else it.questionCount,
+                )
+                else -> it
+            }
         }
     }
 

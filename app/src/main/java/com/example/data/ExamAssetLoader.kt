@@ -17,10 +17,14 @@ object ExamAssetLoader {
     @Volatile
     private var cachedChemistryParts: List<ExamPart>? = null
 
+    @Volatile
+    private var cachedEconomicsParts: List<ExamPart>? = null
+
     private val physicsLock = Any()
     private val geographyLock = Any()
     private val biologyLock = Any()
     private val chemistryLock = Any()
+    private val economicsLock = Any()
 
     fun loadPhysicsExams(context: Context): List<ExamPart> {
         cachedPhysicsParts?.let { return it }
@@ -58,6 +62,16 @@ object ExamAssetLoader {
             cachedChemistryParts?.let { return it }
             return parseExamAsset(context.applicationContext, "chemistry_exams.json", "chemistry").also {
                 cachedChemistryParts = it
+            }
+        }
+    }
+
+    fun loadEconomicsExams(context: Context): List<ExamPart> {
+        cachedEconomicsParts?.let { return it }
+        synchronized(economicsLock) {
+            cachedEconomicsParts?.let { return it }
+            return parseExamAsset(context.applicationContext, "economics_exams.json", "economics").also {
+                cachedEconomicsParts = it
             }
         }
     }

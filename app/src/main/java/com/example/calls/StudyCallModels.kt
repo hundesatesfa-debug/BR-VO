@@ -22,7 +22,8 @@ enum class CallSubject(val id: String, val label: String) {
     PHYSICS("physics", "Physics"),
     CHEMISTRY("chemistry", "Chemistry"),
     BIOLOGY("biology", "Biology"),
-    GEOGRAPHY("geography", "Geography");
+    GEOGRAPHY("geography", "Geography"),
+    ECONOMICS("economics", "Economics");
 
     companion object {
         fun fromId(raw: String?): CallSubject =

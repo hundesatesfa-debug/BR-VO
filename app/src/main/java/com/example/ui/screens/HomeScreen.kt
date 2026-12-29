@@ -91,6 +91,7 @@ fun HomeScreen(
     onOpenBiologyExams: () -> Unit,
     onOpenChemistryExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
+    onOpenEconomicsExams: () -> Unit = {},
     onOpenAdmin: () -> Unit,
     onOpenMyAnalysis: () -> Unit = {},
     onOpenAgentMode: () -> Unit = {},
@@ -111,8 +112,9 @@ fun HomeScreen(
     val totalBioParts = uiState.biologyExamParts.size.coerceAtLeast(14)
     val totalChemParts = uiState.chemistryExamParts.size.coerceAtLeast(1)
     val totalGeoParts = uiState.geographyExamParts.size.coerceAtLeast(10)
-    val totalParts = totalPhysicsParts + totalBioParts + totalChemParts + totalGeoParts
-    val totalQuestions = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 2674 }
+    val totalEconParts = uiState.economicsExamParts.size.coerceAtLeast(8)
+    val totalParts = totalPhysicsParts + totalBioParts + totalChemParts + totalGeoParts + totalEconParts
+    val totalQuestions = uiState.allExamParts.sumOf { it.questions.size }.let { if (it > 0) it else 3127 }
 
     Box(
         modifier = Modifier
@@ -150,6 +152,7 @@ fun HomeScreen(
                     onOpenBiologyExams = onOpenBiologyExams,
                     onOpenChemistryExams = onOpenChemistryExams,
                     onOpenGeographyExams = onOpenGeographyExams,
+                    onOpenEconomicsExams = onOpenEconomicsExams,
                     onOpenAdmin = onOpenAdmin,
                     onOpenMyAnalysis = onOpenMyAnalysis,
                     onOpenAgentMode = onOpenAgentMode,
@@ -440,9 +443,9 @@ fun HomeScreen(
                         )
                         SubjectGradientCard(
                             title = "Social Science",
-                            subtitle = "Geography",
+                            subtitle = "Geography & Economics",
                             artworkKey = "social",
-                            badgeText = "$totalGeoParts EXAMS LIVE",
+                            badgeText = "${totalGeoParts + totalEconParts} EXAMS LIVE",
                             cardHeight = 152.dp,
                             testTag = "stream_social_card",
                             onClick = { onSelectStream(StreamType.SOCIAL) },
@@ -635,6 +638,7 @@ private fun HomeTopBar(
     onOpenBiologyExams: () -> Unit,
     onOpenChemistryExams: () -> Unit,
     onOpenGeographyExams: () -> Unit,
+    onOpenEconomicsExams: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenMyAnalysis: () -> Unit,
     onOpenAgentMode: () -> Unit,
@@ -716,6 +720,13 @@ private fun HomeTopBar(
                     onClick = {
                         menuExpanded = false
                         onOpenGeographyExams()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("All Economics Exams (Units 1–8)") },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenEconomicsExams()
                     },
                 )
                 HorizontalDivider()

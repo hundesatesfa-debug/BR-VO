@@ -63,5 +63,14 @@ object PhysicsConstantsData {
             questionCount = 600,
             isAvailable = true,
         ),
+        SubjectItem(
+            id = "economics",
+            name = "Economics",
+            stream = StreamType.SOCIAL,
+            tagline = "8 Chapters • 453 Workbook Questions",
+            examCount = 8,
+            questionCount = 453,
+            isAvailable = true,
+        ),
     )
 }
