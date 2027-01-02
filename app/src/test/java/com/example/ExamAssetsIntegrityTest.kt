@@ -22,6 +22,7 @@ class ExamAssetsIntegrityTest {
         val chemistry = ExamAssetLoader.loadChemistryExams(context)
         val geography = ExamAssetLoader.loadGeographyExams(context)
         val economics = ExamAssetLoader.loadEconomicsExams(context)
+        val history = ExamAssetLoader.loadHistoryExams(context)
 
         assertEquals(15, physics.size)
         assertEquals(648, physics.sumOf { it.questions.size })
@@ -46,11 +47,16 @@ class ExamAssetsIntegrityTest {
         )
         assertTrue(economics.flatMap { it.questions }.all { it.correctAnswer in setOf("A", "B", "C", "D", "E") })
 
-        val all = physics + biology + chemistry + geography + economics
-        assertEquals(48, all.size)
-        assertEquals(3127, all.sumOf { it.questions.size })
+        assertEquals(1, history.size)
+        assertEquals("hist_2019_model", history.first().id)
+        assertEquals(100, history.sumOf { it.questions.size })
+        assertTrue(history.first().questions.all { it.correctAnswer in setOf("A", "B", "C", "D") })
 
-        val validSubjects = setOf("physics", "biology", "chemistry", "geography", "economics")
+        val all = physics + biology + chemistry + geography + economics + history
+        assertEquals(49, all.size)
+        assertEquals(3227, all.sumOf { it.questions.size })
+
+        val validSubjects = setOf("physics", "biology", "chemistry", "geography", "economics", "history")
         val validAnswers = setOf("A", "B", "C", "D", "E", "F", "G", "H", "-")
         val idPattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
 

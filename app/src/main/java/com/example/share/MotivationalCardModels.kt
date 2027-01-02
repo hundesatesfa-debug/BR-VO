@@ -182,6 +182,7 @@ data class MotivationalCardData(
                 "chemistry" -> "Chemistry"
                 "geography" -> "Geography"
                 "economics" -> "Economics"
+                "history" -> "History"
                 else -> "ESSLCE Exam"
             }
             return MotivationalCardData(

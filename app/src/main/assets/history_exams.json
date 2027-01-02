@@ -1,0 +1,1123 @@
+{
+  "exams": [
+    {
+      "id": "hist_2019_model",
+      "subjectId": "history",
+      "partNumber": 1,
+      "title": "2019 Model",
+      "topicSubtitle": "Shager City 1st Semester Model Exam • 100 Questions",
+      "pageRange": "Pages 1–21",
+      "durationMinutes": 120,
+      "isFree": true,
+      "hasOfficialKey": true,
+      "questions": [
+        {
+          "number": 1,
+          "prompt": "Which combination best explains the emergence of early states?",
+          "options": [
+            { "label": "A", "text": "Religious beliefs, warfare and environmental destruction only" },
+            { "label": "B", "text": "Hunting, migration, isolation and nomadic lifestyles" },
+            { "label": "C", "text": "Population growth, surplus production, social differentiation and political organization" },
+            { "label": "D", "text": "Writing, industrialization and international diplomacy" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 2,
+          "prompt": "A historian discovers written documents, oral traditions and archaeological evidence that provide different accounts of the same historical event. What should the historian do first?",
+          "options": [
+            { "label": "A", "text": "Critically examine and compare all available sources" },
+            { "label": "B", "text": "Reject oral traditions because they are subjective" },
+            { "label": "C", "text": "Accept the written document as the most reliable source" },
+            { "label": "D", "text": "Select the source that supports the historian's opinion" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 3,
+          "prompt": "Which conclusion best demonstrates the relationship between ancient civilizations in Africa, Asia and Europe?",
+          "options": [
+            { "label": "A", "text": "Ancient civilizations developed independently without interaction" },
+            { "label": "B", "text": "Civilization was exclusively a European achievement" },
+            { "label": "C", "text": "All civilizations followed exactly the same historical pattern" },
+            { "label": "D", "text": "Trade, migration, warfare and cultural exchange connected different civilizations" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 4,
+          "prompt": "Which historical achievement best demonstrates the significance of the Zagwe Dynasty?",
+          "options": [
+            { "label": "A", "text": "The introduction of Islam into Arabia" },
+            { "label": "B", "text": "The construction of the rock-hewn churches of Lalibela" },
+            { "label": "C", "text": "The establishment of the Aksumite Kingdom" },
+            { "label": "D", "text": "The beginning of the Oromo population movement" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 5,
+          "prompt": "The Renaissance challenged some dominant medieval intellectual traditions. Which development best represents its historical significance?",
+          "options": [
+            { "label": "A", "text": "The revival of classical learning and increased emphasis on humanism" },
+            { "label": "B", "text": "The rejection of classical knowledge" },
+            { "label": "C", "text": "The elimination of scientific investigation" },
+            { "label": "D", "text": "The restoration of feudal economic relations" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 6,
+          "prompt": "Which statement best explains the historical significance of the Reformation?",
+          "options": [
+            { "label": "A", "text": "It strengthened the religious unity of Western Europe permanently." },
+            { "label": "B", "text": "It ended Christianity throughout Europe" },
+            { "label": "C", "text": "It challenged the authority and practices of the Catholic Church and contributed to religious divisions" },
+            { "label": "D", "text": "It established the Roman Empire again" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 7,
+          "prompt": "The empires of Ghana, Mali and Songhai developed in West Africa. Which factor contributed significantly to their prosperity?",
+          "options": [
+            { "label": "A", "text": "Dependence entirely on European manufactured goods" },
+            { "label": "B", "text": "Control of important trade routes and valuable resources, especially gold" },
+            { "label": "C", "text": "Their geographical isolation from commercial networks" },
+            { "label": "D", "text": "The rejection of taxation and centralized administration" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 8,
+          "prompt": "Which approach provides the most balanced interpretation of African history before 1500?",
+          "options": [
+            { "label": "A", "text": "Examining only the activities of European explorers" },
+            { "label": "B", "text": "Focusing exclusively on wars and political conflicts" },
+            { "label": "C", "text": "Assuming African societies lacked complex institutions" },
+            { "label": "D", "text": "Studying African political institutions, economies, cultures and international relationships" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 9,
+          "prompt": "Which factor most significantly contributed to the expansion of the transatlantic slave trade?",
+          "options": [
+            { "label": "A", "text": "The disappearance of agricultural production in Europe" },
+            { "label": "B", "text": "The decline of European maritime technology" },
+            { "label": "C", "text": "The European demand for labor in plantation economies in the Americas" },
+            { "label": "D", "text": "The abolition of colonial economic systems" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 10,
+          "prompt": "The abolitionist movement challenged the Atlantic slave trade. Which historical judgment best explains its significance?",
+          "options": [
+            { "label": "A", "text": "It immediately eliminated all forms of racial discrimination" },
+            { "label": "B", "text": "It ended European colonialism in Africa" },
+            { "label": "C", "text": "It contributed to the legal and political struggle against slavery" },
+            { "label": "D", "text": "It prevented European industrial development" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 11,
+          "prompt": "Relations between the Christian Kingdom and Muslim sultanates in medieval Ethiopia were characterized by:",
+          "options": [
+            { "label": "A", "text": "A combination of trade, diplomacy, competition and military conflict" },
+            { "label": "B", "text": "Only religious hostility without commercial relations" },
+            { "label": "C", "text": "Permanent peaceful coexistence without competition" },
+            { "label": "D", "text": "Complete political unity under one ruler" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 12,
+          "prompt": "The Oromo population movement of the sixteenth century significantly transformed the political and social structure of the Ethiopian region. Which interpretation best explains this transformation?",
+          "options": [
+            { "label": "A", "text": "It produced no significant changes in the region" },
+            { "label": "B", "text": "It completely eliminated all existing communities" },
+            { "label": "C", "text": "It resulted exclusively from European colonial intervention" },
+            { "label": "D", "text": "It involved population expansion, migration, interaction and political reorganization" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 13,
+          "prompt": "The introduction of Catholicism into the Ethiopian Christian Kingdom during the Gondarine period created significant political and religious tensions. Which explanation best accounts for these tensions?",
+          "options": [
+            { "label": "A", "text": "Catholicism had no connection with political authority" },
+            { "label": "B", "text": "Religious differences became connected with questions of sovereignty, culture and foreign influence" },
+            { "label": "C", "text": "All Ethiopian communities immediately accepted Catholicism" },
+            { "label": "D", "text": "Religious debates eliminated political competition" }
+          ],
+          "correctAnswer": "B",
+          "explanation": "Minor periodization note in the source PDF: Emperor Susenyos introduced Catholicism before Gondar was founded (1636). Answer B remains correct."
+        },
+        {
+          "number": 14,
+          "prompt": "Which factor best explains the emergence of Zemene Mesafint (Era of the Princes)?",
+          "options": [
+            { "label": "A", "text": "The strengthening of centralized imperial authority" },
+            { "label": "B", "text": "The establishment of European colonial administration" },
+            { "label": "C", "text": "The weakening of central government and the growing power of regional nobles" },
+            { "label": "D", "text": "The disappearance of regional political competition" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 15,
+          "prompt": "Which factor most significantly contributed to the outbreak of the French Revolution in 1789?",
+          "options": [
+            { "label": "A", "text": "Political inequality, financial crisis, social grievances and Enlightenment ideas" },
+            { "label": "B", "text": "Industrial prosperity and equal distribution of wealth" },
+            { "label": "C", "text": "The complete disappearance of taxation" },
+            { "label": "D", "text": "The absence of social divisions in France" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 16,
+          "prompt": "Which combination best explains the major causes of the American Revolution?",
+          "options": [
+            { "label": "A", "text": "The rejection of all ideas of political representation" },
+            { "label": "B", "text": "The abolition of colonial trade and the establishment of absolute monarchy." },
+            { "label": "C", "text": "The expansion of French imperial authority in North America" },
+            { "label": "D", "text": "Taxation without adequate representation, colonial grievances and Enlightenment political ideas" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 17,
+          "prompt": "The Camp David Accords were a significant diplomatic achievement aimed at resolving aspects of the Arab-Israeli conflict. Which U.S. President brokered these accords?",
+          "options": [
+            { "label": "A", "text": "Richard Nixon" },
+            { "label": "B", "text": "Jimmy Carter" },
+            { "label": "C", "text": "Ronald Reagan" },
+            { "label": "D", "text": "Bill Clinton" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 18,
+          "prompt": "Which comparison best explains the different approaches of Giuseppe Mazzini and Count Cavour toward Italian unification?",
+          "options": [
+            { "label": "A", "text": "Mazzini emphasized popular nationalism, while Cavour used diplomacy and practical politics" },
+            { "label": "B", "text": "Mazzini supported foreign occupation, while Cavour opposed unity" },
+            { "label": "C", "text": "Both supported the continuation of Austrian control" },
+            { "label": "D", "text": "Cavour rejected political cooperation, while Mazzini supported monarchy" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 19,
+          "prompt": "The Ethiopian victory at the Battle of Adwa in 1896 was particularly significant in African history because it:",
+          "options": [
+            { "label": "A", "text": "Demonstrated that an African state could defeat a European colonial army" },
+            { "label": "B", "text": "Established Italian colonial rule over Ethiopia" },
+            { "label": "C", "text": "Ended all European colonialism in Africa" },
+            { "label": "D", "text": "Established the League of Nations" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 20,
+          "prompt": "Which situation best illustrates the economic impact of colonialism in Africa?",
+          "options": [
+            { "label": "A", "text": "African economies became completely independent of European markets" },
+            { "label": "B", "text": "African industries became more advanced than European industries" },
+            { "label": "C", "text": "Colonial economies were often reorganized to supply raw materials and agricultural products to European industries" },
+            { "label": "D", "text": "Colonial administrations eliminated economic inequalities" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 21,
+          "prompt": "The establishment of modern Ethiopia under Tewodros II, Yohannes IV and Menelik II involved different political strategies. Which statement best explains their common objective?",
+          "options": [
+            { "label": "A", "text": "To weaken central political authority" },
+            { "label": "B", "text": "To eliminate Ethiopia's international relations" },
+            { "label": "C", "text": "To establish European colonial administration" },
+            { "label": "D", "text": "To strengthen imperial authority and political integration" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 22,
+          "prompt": "The Battle of Adwa in 1896 demonstrated the importance of national unity. Which explanation best regarding to the advantage of Adwa?",
+          "options": [
+            { "label": "A", "text": "Ethiopian victory depended exclusively on foreign military assistance" },
+            { "label": "B", "text": "Different Ethiopian political leaders and communities mobilized resources against Italian aggression" },
+            { "label": "C", "text": "Ethiopia had no internal political differences before the battle" },
+            { "label": "D", "text": "The victory was achieved without military organization" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 23,
+          "prompt": "Which combination best explains the outbreak of the First World War?",
+          "options": [
+            { "label": "A", "text": "Militarism, alliances, imperialism and nationalism" },
+            { "label": "B", "text": "Industrial cooperation, democracy and international peace" },
+            { "label": "C", "text": "Religious unity and economic equality" },
+            { "label": "D", "text": "The collapse of all European governments" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 24,
+          "prompt": "Which statement best explains the historical significance of the Russian Revolution of October 1917?",
+          "options": [
+            { "label": "A", "text": "It restored the absolute authority of the Russian Tsar" },
+            { "label": "B", "text": "It strengthened the Russian monarchy" },
+            { "label": "C", "text": "It established a communist government and influenced international political developments" },
+            { "label": "D", "text": "It ended all revolutionary movements worldwide" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 25,
+          "prompt": "Which one is evaluate the weakness of The League of Nations failed to prevent the outbreak of the Second World War?",
+          "options": [
+            { "label": "A", "text": "It possessed overwhelming military power but refused to use it" },
+            { "label": "B", "text": "It lacked effective enforcement mechanisms and faced weak cooperation among major powers." },
+            { "label": "C", "text": "It controlled all European armies" },
+            { "label": "D", "text": "It was supported by every major world power" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 26,
+          "prompt": "Which one is the main objective of that United Nations was established in 1945?",
+          "options": [
+            { "label": "A", "text": "Collective action was necessary to maintain international peace and security" },
+            { "label": "B", "text": "International cooperation was unnecessary" },
+            { "label": "C", "text": "Military conquest was the only means of achieving peace" },
+            { "label": "D", "text": "National sovereignty had to be abolished" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 27,
+          "prompt": "The Cold War was mainly characterized by:",
+          "options": [
+            { "label": "A", "text": "Direct military conflict between the United States and the Soviet Union throughout the period" },
+            { "label": "B", "text": "The disappearance of international alliances" },
+            { "label": "C", "text": "Complete cooperation between capitalist and communist states" },
+            { "label": "D", "text": "Ideological, political, economic and military competition between two superpowers" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 28,
+          "prompt": "The Non-Aligned Movement emerged during the Cold War. What was its central objective?",
+          "options": [
+            { "label": "A", "text": "To establish a military alliance with the Soviet Union" },
+            { "label": "B", "text": "To promote independent foreign policies and avoid formal alignment with either major power bloc" },
+            { "label": "C", "text": "To support permanent European colonialism" },
+            { "label": "D", "text": "To eliminate all international diplomatic relations" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 29,
+          "prompt": "Which factor best explains the development of peasant revolts and student opposition during the imperial period?",
+          "options": [
+            { "label": "A", "text": "Universal satisfaction with land ownership and political participation" },
+            { "label": "B", "text": "The complete disappearance of economic problems" },
+            { "label": "C", "text": "Land inequality, social injustice, political restrictions and demands for reform" },
+            { "label": "D", "text": "The abolition of educational institutions" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 30,
+          "prompt": "Which factor contributed significantly to the fall of the Derg in 1991?",
+          "options": [
+            { "label": "A", "text": "Armed opposition, internal political weaknesses, economic problems and changing international circumstances" },
+            { "label": "B", "text": "Political stability and complete economic prosperity" },
+            { "label": "C", "text": "The complete disappearance of opposition movements" },
+            { "label": "D", "text": "The strengthening of unlimited popular support" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 31,
+          "prompt": "Which statement best explains the significance of Pan-Africanism?",
+          "options": [
+            { "label": "A", "text": "It encouraged permanent political separation among African states" },
+            { "label": "B", "text": "It promoted African unity, solidarity and cooperation against colonialism and racial discrimination" },
+            { "label": "C", "text": "It supported European domination of Africa" },
+            { "label": "D", "text": "It rejected cooperation among African countries" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 32,
+          "prompt": "The Organization of African Unity was established in 1963. Which objective best explains its creation?",
+          "options": [
+            { "label": "A", "text": "To establish a European-style colonial administration in Africa" },
+            { "label": "B", "text": "To establish a single African monarchy" },
+            { "label": "C", "text": "To divide Africa into new colonial territories" },
+            { "label": "D", "text": "To promote African unity, defend sovereignty and support liberation movements" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 33,
+          "prompt": "Apartheid in South Africa represented:",
+          "options": [
+            { "label": "A", "text": "Institutionalized racial segregation and discrimination" },
+            { "label": "B", "text": "A system of equal political participation" },
+            { "label": "C", "text": "A policy of economic independence for all communities" },
+            { "label": "D", "text": "A system of universal democratic representation" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 34,
+          "prompt": "Which evaluation best explains the challenges faced by newly independent African states?",
+          "options": [
+            { "label": "A", "text": "Political independence automatically guaranteed economic independence" },
+            { "label": "B", "text": "African states had no international economic relationships" },
+            { "label": "C", "text": "Colonial economic structures, political instability, external dependence and development challenges continued" },
+            { "label": "D", "text": "Independence eliminated all social inequalities" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 35,
+          "prompt": "The 1995 Constitution established the Federal Democratic Republic of Ethiopia. Which principle is particularly important in understanding its political structure?",
+          "options": [
+            { "label": "A", "text": "Unitary government without regional states" },
+            { "label": "B", "text": "Federalism and the recognition of nations, nationalities and peoples." },
+            { "label": "C", "text": "Absolute monarchy" },
+            { "label": "D", "text": "Colonial administration" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 36,
+          "prompt": "Why is the Nile Basin important in Ethiopian political and economic history?",
+          "options": [
+            { "label": "A", "text": "It has no relationship with agriculture or development" },
+            { "label": "B", "text": "It belongs exclusively to one country under all international agreements" },
+            { "label": "C", "text": "It connects water resources, development interests and relationships among riparian countries" },
+            { "label": "D", "text": "It has no influence on regional cooperation" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 37,
+          "prompt": "Which approach would best support sustainable cooperation among Nile Basin countries?",
+          "options": [
+            { "label": "A", "text": "Unilateral use of shared water resources without consultation" },
+            { "label": "B", "text": "Equitable cooperation, dialogue, information sharing and mutual consideration of development interests." },
+            { "label": "C", "text": "Permanent suspension of regional diplomatic relations" },
+            { "label": "D", "text": "Military competition over all water resources" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 38,
+          "prompt": "Which statement best explains the significance of indigenous knowledge in society?",
+          "options": [
+            { "label": "A", "text": "It prevents communities from adapting to environmental changes" },
+            { "label": "B", "text": "It provides locally developed knowledge and practices that contribute to sustainable development." },
+            { "label": "C", "text": "It has no relationship with social and economic development" },
+            { "label": "D", "text": "It must always be replaced by foreign knowledge" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 39,
+          "prompt": "The Gadaa system of the Oromo is an example of indigenous knowledge because it:",
+          "options": [
+            { "label": "A", "text": "Is exclusively a modern imported political institution" },
+            { "label": "B", "text": "Eliminates community participation in leadership" },
+            { "label": "C", "text": "Combines indigenous governance, social organization and customary laws" },
+            { "label": "D", "text": "Is based entirely on foreign political institutions" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 40,
+          "prompt": "Which of the following best distinguishes history from prehistory?",
+          "options": [
+            { "label": "A", "text": "History deals only with political events" },
+            { "label": "B", "text": "History is based mainly on written records, while prehistory relies heavily on archaeological and other non-written evidence" },
+            { "label": "C", "text": "Prehistory studies only human evolution" },
+            { "label": "D", "text": "History does not use archaeological evidence" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 41,
+          "prompt": "Why is Africa frequently described as the cradle of humankind?",
+          "options": [
+            { "label": "A", "text": "All ancient civilizations developed exclusively in Africa" },
+            { "label": "B", "text": "Africa contains important fossil evidence of early human evolution." },
+            { "label": "C", "text": "Africa was the first continent to develop modern industries" },
+            { "label": "D", "text": "All modern languages originated in Africa" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 42,
+          "prompt": "Which of the following is the most reliable approach when evaluating conflicting historical sources?",
+          "options": [
+            { "label": "A", "text": "Accepting the oldest source automatically" },
+            { "label": "B", "text": "Accepting the source written by a famous person." },
+            { "label": "C", "text": "Rejecting all oral traditions" },
+            { "label": "D", "text": "Examining the authorship, purpose, context and supporting evidence of each source" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 43,
+          "prompt": "Which of the following innovations contributed to the success of European imperialism in Africa in the late 19th-century?",
+          "options": [
+            { "label": "A", "text": "The discovery of cement for building efficient roads" },
+            { "label": "B", "text": "The development of techniques for exploring minerals" },
+            { "label": "C", "text": "The numerical superiority of Africa than armies than white" },
+            { "label": "D", "text": "The discovery of medicinal protection against malaria" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 44,
+          "prompt": "The \"Iron Curtain\" is a term popularized by Winston Churchill to describe the division between: ____",
+          "options": [
+            { "label": "A", "text": "North and South Korea" },
+            { "label": "B", "text": "The Arab states and Israel" },
+            { "label": "C", "text": "Eastern (communist) and Western (democratic/capitalist) Europe" },
+            { "label": "D", "text": "the United Nations members and non-members" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 45,
+          "prompt": "Which factor best explains the long-term importance of ancient Chinese civilization?",
+          "options": [
+            { "label": "A", "text": "Its complete isolation from all other societies" },
+            { "label": "B", "text": "Its rejection of technological development" },
+            { "label": "C", "text": "Its dependence entirely on foreign inventions" },
+            { "label": "D", "text": "Its contributions to technology, administration, philosophy and writing" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 46,
+          "prompt": "Why did ancient civilizations frequently emerge near major rivers?",
+          "options": [
+            { "label": "A", "text": "Rivers provided water, fertile soil, transportation and opportunities for agricultural development." },
+            { "label": "B", "text": "Rivers prevented population growth" },
+            { "label": "C", "text": "Rivers eliminated social differences" },
+            { "label": "D", "text": "Rivers made agriculture unnecessary" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 47,
+          "prompt": "Which of the following was a factor for the collapse of Communism in the late 1980s?",
+          "options": [
+            { "label": "A", "text": "The rise of anti-communist movements in the Eastern Europe" },
+            { "label": "B", "text": "Political and economic reforms initiated by Gorbachev" },
+            { "label": "C", "text": "Rivalry between the Soviet and Chinese forms of communism" },
+            { "label": "D", "text": "Loss of popular support for the ideology at the global level" }
+          ],
+          "correctAnswer": "B",
+          "explanation": "Mildly ambiguous note in the source PDF: both B (Gorbachev's glasnost/perestroika reforms) and A (anti-communist movements in Eastern Europe) contributed in the late 1980s. Official key is B."
+        },
+        {
+          "number": 48,
+          "prompt": "What was the most important geographical advantage that contributed to the prosperity of the Aksumite Kingdom?",
+          "options": [
+            { "label": "A", "text": "Its location far from international trade routes" },
+            { "label": "B", "text": "Its complete isolation from the Red Sea" },
+            { "label": "C", "text": "Its strategic location near the Red Sea and important trade routes" },
+            { "label": "D", "text": "Its dependence exclusively on hunting" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 49,
+          "prompt": "Why did Ethiopian rulers follow a \"closed-door\" policy towards Europe from the 1630s to the early 19th century?",
+          "options": [
+            { "label": "A", "text": "Their dislike of the feeling of superiority that Europeans showed" },
+            { "label": "B", "text": "Their fear that European missionaries would disrupt Ethiopia's internal stability" },
+            { "label": "C", "text": "Their fear that European arrival would lead to Ottoman intervention" },
+            { "label": "D", "text": "Their belief that European religion was a merit to national unity" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 50,
+          "prompt": "Why was the Sultanate of Shewa historically significant?",
+          "options": [
+            { "label": "A", "text": "It was the first modern industrial state in Ethiopia" },
+            { "label": "B", "text": "It represented an important early Muslim political formation in the Ethiopian region" },
+            { "label": "C", "text": "It established Portuguese colonial administration" },
+            { "label": "D", "text": "It replaced the Roman Empire" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 51,
+          "prompt": "What was one major economic characteristic of European feudalism?",
+          "options": [
+            { "label": "A", "text": "Complete economic equality" },
+            { "label": "B", "text": "Industrial mass production" },
+            { "label": "C", "text": "Land-based relationships involving obligations between lords and vassals" },
+            { "label": "D", "text": "The disappearance of agriculture" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 52,
+          "prompt": "What was the major contribution of the Persians to the world civilization?",
+          "options": [
+            { "label": "A", "text": "The construction of well-planned streets that formed city blocks" },
+            { "label": "B", "text": "The development of a relay postal service called “pony express”" },
+            { "label": "C", "text": "The erection of 7,400 km long wall to keep out external invaders" },
+            { "label": "D", "text": "The invention of the first system of writing called Cuneiform" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 53,
+          "prompt": "Which combination best explains the transition from medieval to early modern Europe?",
+          "options": [
+            { "label": "A", "text": "Renaissance, Reformation, scientific developments, expanding trade and changing political institutions" },
+            { "label": "B", "text": "Decline of education, disappearance of cities and rejection of science" },
+            { "label": "C", "text": "Complete isolation and disappearance of commercial activities" },
+            { "label": "D", "text": "Elimination of intellectual and cultural exchange" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 54,
+          "prompt": "A political thinker argues that government authority should be based on the consent of the governed and that citizens possess natural rights. Which intellectual tradition does this represent?",
+          "options": [
+            { "label": "A", "text": "Feudalism" },
+            { "label": "B", "text": "Enlightenment political thought" },
+            { "label": "C", "text": "Divine-right absolutism" },
+            { "label": "D", "text": "Mercantilism" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 55,
+          "prompt": "Why did trans-Saharan trade contribute to the growth of West African states?",
+          "options": [
+            { "label": "A", "text": "It ended all agricultural activities" },
+            { "label": "B", "text": "It encouraged the exchange of goods, wealth, ideas and technologies" },
+            { "label": "C", "text": "It isolated African societies from the outside world" },
+            { "label": "D", "text": "It eliminated the need for political institution" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 56,
+          "prompt": "The difference between hagiographies and chronicles were",
+          "options": [
+            { "label": "A", "text": "chroniclers wrote the achievements of Saints while Hagiographers wrote about kings" },
+            { "label": "B", "text": "chroniclers wrote the achievements of Kings while Hagiographers wrote about Saints" },
+            { "label": "C", "text": "chroniclers wrote the achievements of Country while Hagiographers wrote about States" },
+            { "label": "D", "text": "chroniclers wrote the achievements of Battle ground while Hagiographers wrote about Victory" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 57,
+          "prompt": "What was the main economic foundation of the Swahili city-states?",
+          "options": [
+            { "label": "A", "text": "Large-scale industrial production" },
+            { "label": "B", "text": "Exclusive dependence on European agriculture" },
+            { "label": "C", "text": "Indian Ocean maritime trade" },
+            { "label": "D", "text": "Complete economic isolation" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 58,
+          "prompt": "Which factors best explain the rise of powerful African states before 1500?",
+          "options": [
+            { "label": "A", "text": "Isolation from international markets" },
+            { "label": "B", "text": "Dependence exclusively on warfare" },
+            { "label": "C", "text": "Rejection of agricultural production" },
+            { "label": "D", "text": "Trade networks, control of resources, agricultural production and effective political organization." }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 59,
+          "prompt": "A European merchant exchanges manufactured goods for enslaved Africans along the West African coast. Which historical economic system does this represent?",
+          "options": [
+            { "label": "A", "text": "Legitimate trade" },
+            { "label": "B", "text": "Atlantic slave trade" },
+            { "label": "C", "text": "Industrial capitalism" },
+            { "label": "D", "text": "Agricultural feudalism" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 60,
+          "prompt": "What does the term legitimate trade refer to in nineteenth-century African history?",
+          "options": [
+            { "label": "A", "text": "The continuation of the transatlantic slave trade." },
+            { "label": "B", "text": "The prohibition of all African exports" },
+            { "label": "C", "text": "European military occupation of Africa" },
+            { "label": "D", "text": "Trade in commodities such as palm oil and other products instead of enslaved people" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 61,
+          "prompt": "Which statement best evaluates the effects of European economic expansion on Africa?",
+          "options": [
+            { "label": "A", "text": "It created equal economic benefits for all African societies" },
+            { "label": "B", "text": "It increasingly integrated African economies into unequal international economic relationships" },
+            { "label": "C", "text": "It completely eliminated African participation in international trade" },
+            { "label": "D", "text": "It prevented the development of European capitalism" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 62,
+          "prompt": "Which combination best explains the changing relationship between Africa and the outside world from 1500 to 1880?",
+          "options": [
+            { "label": "A", "text": "Complete isolation and the disappearance of international trade" },
+            { "label": "B", "text": "Only peaceful cultural exchange without economic exploitation" },
+            { "label": "C", "text": "The total absence of European involvement" },
+            { "label": "D", "text": "Maritime trade, the Atlantic slave trade, missionary activities and expanding European economic interests" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 63,
+          "prompt": "Which dynasty restored the Solomonic monarchy in Ethiopia in 1270?",
+          "options": [
+            { "label": "A", "text": "Zagwe Dynasty" },
+            { "label": "B", "text": "Gondarine Dynasty" },
+            { "label": "C", "text": "Solomonic Dynasty" },
+            { "label": "D", "text": "Zemene Mesafint" }
+          ],
+          "correctAnswer": "C",
+          "explanation": "Note in the source PDF: the question wording gives away the answer (Solomonic Dynasty)."
+        },
+        {
+          "number": 64,
+          "prompt": "Why did control over trade routes become an important factor in political competition among Ethiopian states?",
+          "options": [
+            { "label": "A", "text": "Trade had no influence on political power" },
+            { "label": "B", "text": "Trade routes provided access to wealth, resources and political influence." },
+            { "label": "C", "text": "Trade routes prevented state formation" },
+            { "label": "D", "text": "Trade eliminated competition among rulers" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 65,
+          "prompt": "What was one major consequence of population movements in the Ethiopian region?",
+          "options": [
+            { "label": "A", "text": "Complete disappearance of cultural diversity" },
+            { "label": "B", "text": "Permanent separation of all communities" },
+            { "label": "C", "text": "Cultural interaction, political transformation and changes in settlement patterns" },
+            { "label": "D", "text": "The end of agricultural development" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 66,
+          "prompt": "Which factors best explain the complex political history of Ethiopia between the thirteenth and sixteenth centuries?",
+          "options": [
+            { "label": "A", "text": "Complete isolation from neighboring societies" },
+            { "label": "B", "text": "The absence of trade and religious interaction" },
+            { "label": "C", "text": "Competition among states, religious relations, trade and population movements" },
+            { "label": "D", "text": "The disappearance of regional political authorities" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 67,
+          "prompt": "Which historical figure led the Adal Sultanate's military campaigns against the Christian highland kingdom during the sixteenth century?",
+          "options": [
+            { "label": "A", "text": "Ahmad ibn Ibrahim al-Ghazi (Ahmed Gragn)" },
+            { "label": "B", "text": "Yekuno Amlak" },
+            { "label": "C", "text": "Tewodros II" },
+            { "label": "D", "text": "Menelik II" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 68,
+          "prompt": "What was one major consequence of the sixteenth-century conflicts between the Adal Sultanate and the Christian highland kingdom?",
+          "options": [
+            { "label": "A", "text": "The complete elimination of religious diversity" },
+            { "label": "B", "text": "The disappearance of all political states" },
+            { "label": "C", "text": "The end of population movements" },
+            { "label": "D", "text": "Destruction, demographic changes and political instability in affected areas." }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 69,
+          "prompt": "Which Ethiopian emperor is associated with the establishment of Gondar as the permanent political capital in 1636?",
+          "options": [
+            { "label": "A", "text": "Susenyos" },
+            { "label": "B", "text": "Fasilides" },
+            { "label": "C", "text": "Yohannes IV" },
+            { "label": "D", "text": "Tewodros II" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 70,
+          "prompt": "A regional noble controls a large territory, maintains an independent military force and frequently challenges the central emperor. Which historical situation does this illustrate?",
+          "options": [
+            { "label": "A", "text": "Absolute political centralization" },
+            { "label": "B", "text": "Democratic federalism" },
+            { "label": "C", "text": "European colonial administration" },
+            { "label": "D", "text": "Political decentralization during the Zemene Mesafint" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 71,
+          "prompt": "Which factor contributed significantly to the outbreak of the American War of Independence?",
+          "options": [
+            { "label": "A", "text": "American opposition to all forms of international trade" },
+            { "label": "B", "text": "British taxation and restrictions without adequate colonial representation" },
+            { "label": "C", "text": "French occupation of the American colonies" },
+            { "label": "D", "text": "American opposition to industrial development" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 72,
+          "prompt": "Which event is commonly considered the symbolic beginning of the French Revolution?",
+          "options": [
+            { "label": "A", "text": "The Battle of Waterloo" },
+            { "label": "B", "text": "The Congress of Vienna" },
+            { "label": "C", "text": "The Storming of the Bastille in 1789" },
+            { "label": "D", "text": "The American Declaration of Independence" }
+          ],
+          "correctAnswer": "C",
+          "explanation": "Errata correction from the source PDF: The printed answer table listed D, which began U.S. independence (1776). The verified answer is C — the Storming of the Bastille (July 14, 1789)."
+        },
+        {
+          "number": 73,
+          "prompt": "Why did the French Revolution challenge the traditional political and social order in Europe?",
+          "options": [
+            { "label": "A", "text": "It strengthened hereditary privileges" },
+            { "label": "B", "text": "It rejected the concept of citizenship" },
+            { "label": "C", "text": "It supported the absolute authority of monarchs" },
+            { "label": "D", "text": "It promoted popular sovereignty, citizenship and equality before the law" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 74,
+          "prompt": "Which of the following best evaluates the long-term significance of the Industrial Revolution?",
+          "options": [
+            { "label": "A", "text": "It transformed production, transportation, urbanization and social relations, while also creating new social problems." },
+            { "label": "B", "text": "It eliminated all economic inequalities" },
+            { "label": "C", "text": "It ended the development of modern technology" },
+            { "label": "D", "text": "It reduced the importance of international trade" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 75,
+          "prompt": "Why did Britain become the birthplace of the Industrial Revolution?",
+          "options": [
+            { "label": "A", "text": "Availability of capital, natural resources, labor, markets and technological innovation." },
+            { "label": "B", "text": "Absence of commercial activities" },
+            { "label": "C", "text": "Complete dependence on foreign technology" },
+            { "label": "D", "text": "Lack of agricultural development" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 76,
+          "prompt": "Which of the following best explains the historical significance of nationalism in nineteenth-century Europe?",
+          "options": [
+            { "label": "A", "text": "It prevented the development of nation-states" },
+            { "label": "B", "text": "It strengthened all multinational empires permanently" },
+            { "label": "C", "text": "It encouraged national unity and political independence movements" },
+            { "label": "D", "text": "It eliminated political competition among European states" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 77,
+          "prompt": "An African ruler organizes military resistance against European colonial forces to defend his country's independence. Which historical process does this illustrate?",
+          "options": [
+            { "label": "A", "text": "European nationalism" },
+            { "label": "B", "text": "Industrialization" },
+            { "label": "C", "text": "Economic liberalization" },
+            { "label": "D", "text": "African anti-colonial resistance" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 78,
+          "prompt": "Why did European colonial powers introduce indirect rule in some African territories?",
+          "options": [
+            { "label": "A", "text": "To eliminate all traditional authorities" },
+            { "label": "B", "text": "To govern through existing local rulers and reduce administrative costs" },
+            { "label": "C", "text": "To establish complete democratic equality" },
+            { "label": "D", "text": "To promote African political independence" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 79,
+          "prompt": "Which of the following was NOT a legacy of colonialism in Africa?",
+          "options": [
+            { "label": "A", "text": "Prevalence of diversity in export products" },
+            { "label": "B", "text": "Export of raw materials to European markets" },
+            { "label": "C", "text": "Specialization in single crop production" },
+            { "label": "D", "text": "Absence of factories to manufacture goods" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 80,
+          "prompt": "Which treaty did Italy use to claim a protectorate over Ethiopia, leading to the diplomatic controversy before the Battle of Adwa?",
+          "options": [
+            { "label": "A", "text": "Treaty of Wuchale" },
+            { "label": "B", "text": "Treaty of Berlin" },
+            { "label": "C", "text": "Treaty of Versailles" },
+            { "label": "D", "text": "Treaty of Addis Ababa" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 81,
+          "prompt": "Which factor best explains Menelik II's success against Italian aggression at Adwa?",
+          "options": [
+            { "label": "A", "text": "Dependence entirely on European military support" },
+            { "label": "B", "text": "Absence of Ethiopian military organization" },
+            { "label": "C", "text": "Effective leadership, diplomatic preparation, military mobilization and cooperation among Ethiopian forces" },
+            { "label": "D", "text": "Italy's voluntary withdrawal before the battle" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 82,
+          "prompt": "Which event is generally considered the immediate trigger of the First World War?",
+          "options": [
+            { "label": "A", "text": "The assassination of Archduke Franz Ferdinand" },
+            { "label": "B", "text": "The Russian Revolution" },
+            { "label": "C", "text": "The invasion of Poland" },
+            { "label": "D", "text": "The bombing of Pearl Harbor" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 83,
+          "prompt": "Which combination best explains the long-term causes of the Second World War?",
+          "options": [
+            { "label": "A", "text": "Industrialization, democracy and religious tolerance" },
+            { "label": "B", "text": "Agricultural development and peaceful diplomacy" },
+            { "label": "C", "text": "Great depression, militarism, Versailles treaty" },
+            { "label": "D", "text": "Militarism, alliances, imperialism and nationalism" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 84,
+          "prompt": "A government promotes extreme nationalism, one-party dictatorship, militarism and suppression of political opposition. Which ideology does this most closely represent?",
+          "options": [
+            { "label": "A", "text": "Liberalism" },
+            { "label": "B", "text": "Democracy" },
+            { "label": "C", "text": "Fascism" },
+            { "label": "D", "text": "Social democracy" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 85,
+          "prompt": "Why did the Treaty of Versailles contribute to political instability in Europe after the First World War?",
+          "options": [
+            { "label": "A", "text": "It imposed harsh conditions on Germany, encouraging resentment and political extremism." },
+            { "label": "B", "text": "It gave Germany control over all European territories" },
+            { "label": "C", "text": "It abolished nationalism throughout Europe" },
+            { "label": "D", "text": "It immediately established equal economic conditions among European states" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 86,
+          "prompt": "Which statement best explains the major consequence of the Second World War?",
+          "options": [
+            { "label": "A", "text": "European powers became stronger than ever before" },
+            { "label": "B", "text": "Colonialism ended immediately in every country" },
+            { "label": "C", "text": "The League of Nations became stronger" },
+            { "label": "D", "text": "It weakened traditional European powers, accelerated decolonization and contributed to the emergence of the United States and Soviet Union as superpowers." }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 87,
+          "prompt": "Why was the Medieval Period in Europe (500–1500 AD) called the Dark Age? Because:",
+          "options": [
+            { "label": "A", "text": "Europe was attacked by barbarian populations from Africa" },
+            { "label": "B", "text": "Christianity lost its former influence in the sphere of politics" },
+            { "label": "C", "text": "Climate became too cold with snow covering most regions" },
+            { "label": "D", "text": "Civilization declined following the fall of the Roman Empire" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 88,
+          "prompt": "Two countries with different political and economic systems avoid direct military confrontation but compete through alliances, propaganda and military buildup. Which historical situation does this describe?",
+          "options": [
+            { "label": "A", "text": "The Industrial Revolution" },
+            { "label": "B", "text": "The Cold War" },
+            { "label": "C", "text": "The French Revolution" },
+            { "label": "D", "text": "The Renaissance" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 89,
+          "prompt": "Why was the Marshall Plan introduced by the United States after the Second World War?",
+          "options": [
+            { "label": "A", "text": "To support European economic recovery and limit the spread of communism." },
+            { "label": "B", "text": "To establish direct colonial rule over Europe" },
+            { "label": "C", "text": "To destroy the European economy" },
+            { "label": "D", "text": "To create the Warsaw Pact" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 90,
+          "prompt": "Which of the following was a major characteristic of nineteenth-century nationalism?",
+          "options": [
+            { "label": "A", "text": "The belief that people sharing a common identity should have political unity or self-determination." },
+            { "label": "B", "text": "The rejection of national identity" },
+            { "label": "C", "text": "The permanent preservation of multinational empires" },
+            { "label": "D", "text": "The elimination of political independence movements" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 91,
+          "prompt": "What was the slogan Lenin popularized immediately after he returned from exile in 1917?",
+          "options": [
+            { "label": "A", "text": "\"Peace! Bread! Land!\"" },
+            { "label": "B", "text": "\"All powers to the soviets\"" },
+            { "label": "C", "text": "\"Everything to the War front\"" },
+            { "label": "D", "text": "\"Down with Imperialism\"" }
+          ],
+          "correctAnswer": "B",
+          "explanation": "Ambiguous note in the source PDF: Lenin popularized both \"Peace! Bread! Land!\" (A) and \"All power to the soviets!\" (B) in April 1917. Official key is B."
+        },
+        {
+          "number": 92,
+          "prompt": "Which of the following best evaluates the significance of the American Civil War?",
+          "options": [
+            { "label": "A", "text": "It permanently divided the United States into independent countries." },
+            { "label": "B", "text": "It strengthened the institution of slavery" },
+            { "label": "C", "text": "It ended industrial development in America" },
+            { "label": "D", "text": "It preserved the Union and resulted in the abolition of slavery" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 93,
+          "prompt": "Which statement best explains the relationship between industrialization and imperialism during the nineteenth century?",
+          "options": [
+            { "label": "A", "text": "Industrialization prevented European expansion overseas" },
+            { "label": "B", "text": "Industrialization eliminated the need for raw materials" },
+            { "label": "C", "text": "Industrialization weakened European economic power" },
+            { "label": "D", "text": "Industrialization increased European demand for raw materials, markets and investment opportunities, encouraging imperial expansion" }
+          ],
+          "correctAnswer": "D"
+        },
+        {
+          "number": 94,
+          "prompt": "Why did Addis Ababa become an important political and economic center during Menelik II's reign?",
+          "options": [
+            { "label": "A", "text": "It developed as a center of imperial administration, trade and political activity." },
+            { "label": "B", "text": "It was isolated from all commercial activities" },
+            { "label": "C", "text": "It became the capital of Italian East Africa" },
+            { "label": "D", "text": "It replaced all regional towns economically" }
+          ],
+          "correctAnswer": "A"
+        },
+        {
+          "number": 95,
+          "prompt": "What was the fundamental reason for British involvement in the liberation of Ethiopia from Fascist rule?",
+          "options": [
+            { "label": "A", "text": "The condemnation of Italy as aggressor by the League of Nations" },
+            { "label": "B", "text": "British sympathy for the cause of Emperor Haile Selassie" },
+            { "label": "C", "text": "Italy's official entry into WWII on the side of Germany" },
+            { "label": "D", "text": "America's decision to join the war against the Axis powers." }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 96,
+          "prompt": "Among the reforms of Lij Iyasu, which one of the following is concerned with protecting personal rights in the justice system?",
+          "options": [
+            { "label": "A", "text": "The separation of education from the Orthodox Church" },
+            { "label": "B", "text": "The establishment of Trunbulle as municipal police" },
+            { "label": "C", "text": "The introduction of auditing to protect public property" },
+            { "label": "D", "text": "The abolition of the Lebashay and Quragna systems" }
+          ],
+          "correctAnswer": "D",
+          "explanation": "Errata correction from the source PDF: The printed answer table listed B (Trunbulle municipal police). The verified answer is D — abolishing the Lebashay and Quragna systems directly reformed the justice system."
+        },
+        {
+          "number": 97,
+          "prompt": "Which organ of the UN was responsible for facilitating the independence of former mandated territories?",
+          "options": [
+            { "label": "A", "text": "The Security Council" },
+            { "label": "B", "text": "The Trusteeship Council" },
+            { "label": "C", "text": "The International Court of Justice" },
+            { "label": "D", "text": "The UN Secretariat" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 98,
+          "prompt": "Why was the Nuremberg Tribunal established at the end of the Second World War?",
+          "options": [
+            { "label": "A", "text": "Set up to rehabilitate those injured in the war" },
+            { "label": "B", "text": "Set up to try war criminals for crimes during the war" },
+            { "label": "C", "text": "Established to deliver justice to anti-revolutionary forces" },
+            { "label": "D", "text": "Established to review and approve the peace treaties" }
+          ],
+          "correctAnswer": "B"
+        },
+        {
+          "number": 99,
+          "prompt": "How did the Great Depression contribute to the rise of extremist political movements in Europe?",
+          "options": [
+            { "label": "A", "text": "It eliminated unemployment and poverty" },
+            { "label": "B", "text": "It strengthened public confidence in all democratic governments" },
+            { "label": "C", "text": "Economic hardship and political dissatisfaction increased support for extremist leaders and parties" },
+            { "label": "D", "text": "It ended political competition" }
+          ],
+          "correctAnswer": "C"
+        },
+        {
+          "number": 100,
+          "prompt": "What was the major significance of the development of writing in ancient civilizations?",
+          "options": [
+            { "label": "A", "text": "It eliminated the need for government" },
+            { "label": "B", "text": "It facilitated record keeping, administration, communication and the preservation of knowledge." },
+            { "label": "C", "text": "It ended religious practices." },
+            { "label": "D", "text": "It prevented cultural interaction" }
+          ],
+          "correctAnswer": "B"
+        }
+      ]
+    }
+  ]
+}

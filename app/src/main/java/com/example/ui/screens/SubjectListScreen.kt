@@ -57,6 +57,8 @@ fun SubjectListScreen(
     geographyQuestionCount: Int,
     economicsPartCount: Int,
     economicsQuestionCount: Int,
+    historyPartCount: Int,
+    historyQuestionCount: Int,
     onBack: () -> Unit,
     onOpenSubject: (String) -> Unit,
 ) {
@@ -90,6 +92,10 @@ fun SubjectListScreen(
                 "economics" -> it.copy(
                     examCount = if (economicsPartCount > 0) economicsPartCount else it.examCount,
                     questionCount = if (economicsQuestionCount > 0) economicsQuestionCount else it.questionCount,
+                )
+                "history" -> it.copy(
+                    examCount = if (historyPartCount > 0) historyPartCount else it.examCount,
+                    questionCount = if (historyQuestionCount > 0) historyQuestionCount else it.questionCount,
                 )
                 else -> it
             }

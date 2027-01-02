@@ -139,6 +139,7 @@ class StudentProfileStore(context: Context) {
             safeExamId.startsWith("chem_") -> "chemistry"
             safeExamId.startsWith("geo_") -> "geography"
             safeExamId.startsWith("econ_") -> "economics"
+            safeExamId.startsWith("hist_") -> "history"
             else -> "physics"
         }
         val newAttempt = JSONObject().apply {

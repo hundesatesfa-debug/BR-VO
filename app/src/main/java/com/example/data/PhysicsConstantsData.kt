@@ -72,5 +72,14 @@ object PhysicsConstantsData {
             questionCount = 453,
             isAvailable = true,
         ),
+        SubjectItem(
+            id = "history",
+            name = "History",
+            stream = StreamType.SOCIAL,
+            tagline = "2019 Shager Model Exam",
+            examCount = 1,
+            questionCount = 100,
+            isAvailable = true,
+        ),
     )
 }

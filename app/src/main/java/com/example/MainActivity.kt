@@ -467,6 +467,7 @@ private fun ApexExamApp(
                         onOpenChemistryExams = { viewModel.openSubject("chemistry") },
                         onOpenGeographyExams = { viewModel.openSubject("geography") },
                         onOpenEconomicsExams = { viewModel.openSubject("economics") },
+                        onOpenHistoryExams = { viewModel.openSubject("history") },
                         onOpenAdmin = { viewModel.navigateTo(AppScreen.Admin) },
                         onOpenMyAnalysis = { viewModel.navigateTo(AppScreen.MyAnalysis) },
                         onOpenAgentMode = { viewModel.switchToAgentMode() },
@@ -497,6 +498,8 @@ private fun ApexExamApp(
                         geographyQuestionCount = uiState.geographyExamParts.sumOf { it.questions.size },
                         economicsPartCount = uiState.economicsExamParts.size,
                         economicsQuestionCount = uiState.economicsExamParts.sumOf { it.questions.size },
+                        historyPartCount = uiState.historyExamParts.size,
+                        historyQuestionCount = uiState.historyExamParts.sumOf { it.questions.size },
                         onBack = { viewModel.navigateBack() },
                         onOpenSubject = { subjectId -> viewModel.openSubject(subjectId) },
                     )
@@ -509,6 +512,7 @@ private fun ApexExamApp(
                         subjectTitle = when (subjectId) {
                             "geography" -> "Geography Exams"
                             "economics" -> "Economics Exams"
+                            "history" -> "History Exam"
                             "biology" -> "Biology Exams"
                             "chemistry" -> "Chemistry Exams"
                             else -> "Physics Exams"
@@ -555,6 +559,7 @@ private fun ApexExamApp(
                     val subjectName = when (subjectId) {
                         "geography" -> "Geography"
                         "economics" -> "Economics"
+                        "history" -> "History"
                         "biology" -> "Biology"
                         "chemistry" -> "Chemistry"
                         else -> "Physics"

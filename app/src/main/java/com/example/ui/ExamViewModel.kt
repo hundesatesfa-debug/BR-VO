@@ -78,6 +78,9 @@ data class MainUiState(
     val economicsExamParts: List<ExamPart> = emptyList(),
     val isLoadingEconomics: Boolean = true,
     val economicsLoadError: String? = null,
+    val historyExamParts: List<ExamPart> = emptyList(),
+    val isLoadingHistory: Boolean = true,
+    val historyLoadError: String? = null,
     val biologyExamParts: List<ExamPart> = emptyList(),
     val isLoadingBiology: Boolean = true,
     val biologyLoadError: String? = null,
@@ -124,11 +127,12 @@ data class MainUiState(
     /** Exams beyond Part 1 unlock once the student registers their info OR signs in with Google. */
     val isUnlocked: Boolean get() = isRegistered || isSignedIn
     val allExamParts: List<ExamPart>
-        get() = examParts + biologyExamParts + chemistryExamParts + geographyExamParts + economicsExamParts
+        get() = examParts + biologyExamParts + chemistryExamParts + geographyExamParts + economicsExamParts + historyExamParts
     val currentSubjectExamParts: List<ExamPart>
         get() = when (selectedSubjectId) {
             "geography" -> geographyExamParts
             "economics" -> economicsExamParts
+            "history" -> historyExamParts
             "biology" -> biologyExamParts
             "chemistry" -> chemistryExamParts
             else -> examParts
@@ -137,6 +141,7 @@ data class MainUiState(
         get() = when (selectedSubjectId) {
             "geography" -> isLoadingGeography
             "economics" -> isLoadingEconomics
+            "history" -> isLoadingHistory
             "biology" -> isLoadingBiology
             "chemistry" -> isLoadingChemistry
             else -> isLoadingExams
@@ -145,6 +150,7 @@ data class MainUiState(
         get() = when (selectedSubjectId) {
             "geography" -> geographyLoadError
             "economics" -> economicsLoadError
+            "history" -> historyLoadError
             "biology" -> biologyLoadError
             "chemistry" -> chemistryLoadError
             else -> examLoadError
@@ -263,6 +269,29 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isLoadingEconomics = false,
                         economicsLoadError = e.localizedMessage ?: "Failed to load Economics exams.",
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val histParts = withContext(Dispatchers.IO) {
+                    ExamAssetLoader.loadHistoryExams(getApplication())
+                }
+                _uiState.update {
+                    it.copy(
+                        historyExamParts = histParts,
+                        isLoadingHistory = false,
+                        historyLoadError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingHistory = false,
+                        historyLoadError = e.localizedMessage ?: "Failed to load History exams.",
                     )
                 }
             }
@@ -1148,6 +1177,7 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         val parts = when (exam.subjectId) {
             "geography" -> _uiState.value.geographyExamParts
             "economics" -> _uiState.value.economicsExamParts
+            "history" -> _uiState.value.historyExamParts
             "biology" -> _uiState.value.biologyExamParts
             "chemistry" -> _uiState.value.chemistryExamParts
             else -> _uiState.value.examParts

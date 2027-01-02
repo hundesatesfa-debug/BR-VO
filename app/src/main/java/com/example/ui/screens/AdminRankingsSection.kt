@@ -144,6 +144,7 @@ internal fun SubjectFilterRow(
         "chemistry" to "Chemistry",
         "geography" to "Geography",
         "economics" to "Economics",
+        "history" to "History",
     )
     Row(
         modifier = Modifier
